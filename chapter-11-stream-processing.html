@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DDIA Ch11 Stream Processing</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1d1d1f; --muted:#6b6b70; --line:#d9d6cf; --card:#fff;
+          --blue:#2f6fde; --blue-soft:#e8f0fd; --orange:#e2711d; --orange-soft:#fdf0e6; --green:#1f9d6b; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+          --bg:#17171a; --fg:#ececef; --muted:#a0a0a8; --line:#3a3a40; --card:#202024;
+          --blue:#6b9cf5; --blue-soft:#1f2a40; --orange:#f39a55; --orange-soft:#3a2a1d; --green:#3fc48f; } }
+  :root[data-theme="dark"] { --bg:#17171a; --fg:#ececef; --muted:#a0a0a8; --line:#3a3a40; --card:#202024;
+          --blue:#6b9cf5; --blue-soft:#1f2a40; --orange:#f39a55; --orange-soft:#3a2a1d; --green:#3fc48f; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:17px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:860px; margin:0 auto; padding:40px 16px 80px; }
+  header .src { color:var(--muted); font-size:15px; }
+  h1 { font-size:30px; line-height:1.25; margin:0 0 6px; }
+  h2 { font-size:22px; margin:44px 0 10px; padding-top:12px; border-top:1px solid var(--line); }
+  h3 { font-size:18px; margin:26px 0 6px; }
+  .tldr { background:var(--blue-soft); border-radius:10px; padding:14px 18px; margin:20px 0; }
+  .tldr ul { margin:6px 0 0; }
+  nav.toc { font-size:15px; color:var(--muted); margin:10px 0 0; }
+  nav.toc a { color:var(--blue); text-decoration:none; }
+  ul, ol { padding-left:20px; } li { margin:6px 0; }
+  a { color:var(--blue); }
+  .pg { color:var(--blue); font-size:14px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .trap { background:var(--orange-soft); border-left:4px solid var(--orange); padding:10px 14px; border-radius:6px; margin:12px 0; }
+  .note { color:var(--muted); font-size:15px; }
+  .flow { font-family:ui-monospace,Menlo,monospace; font-size:15px; }
+  code { font-family:ui-monospace,Menlo,monospace; font-size:15px; }
+  .tbl { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:15px; margin:12px 0; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  tr.hl td { background:var(--blue-soft); }
+  dl.terms dt { font-weight:600; } dl.terms dd { margin:0 0 8px; color:var(--muted); }
+  figure { margin:22px 0; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  figure svg { width:100%; height:auto; display:block; }
+  figcaption { color:var(--muted); font-size:14px; margin-top:8px; }
+  details { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px 14px; margin:8px 0; }
+  summary { cursor:pointer; font-weight:600; }
+  .box { fill:var(--card); stroke:var(--line); stroke-width:2; }
+  .box.b { stroke:var(--blue); } .box.g { stroke:var(--green); } .box.o { stroke:var(--orange); }
+  .lbl { fill:var(--fg); font:600 15px system-ui,sans-serif; text-anchor:middle; }
+  .sub { fill:var(--muted); font:13px ui-monospace,Menlo,monospace; text-anchor:middle; }
+  .sub.o { fill:var(--orange); } .sub.b { fill:var(--blue); } .sub.g { fill:var(--green); }
+  .ttl { fill:var(--fg); font:700 16px system-ui,sans-serif; text-anchor:middle; letter-spacing:.04em; }
+  .w { stroke:var(--muted); stroke-width:2; fill:none; }
+  .w.b { stroke:var(--blue); } .w.o { stroke:var(--orange); } .w.g { stroke:var(--green); }
+  .life { stroke:var(--line); stroke-width:2; stroke-dasharray:4 5; fill:none; }
+  .pulse { fill:var(--blue); filter:drop-shadow(0 0 6px var(--blue)); }
+  @media (prefers-reduced-motion: reduce) { .pulse { display:none; } }
+</style>
+<link rel="stylesheet" href="assets/quiz.css">
+</head>
+<body>
+<main>
+<header>
+  <div class="note"><a href="./">← All chapters</a> · <a href="chapter-10-batch-processing.html">Chapter 10</a></div>
+  <h1>Chapter 11 — Stream Processing</h1>
+  <div class="src">Notes on <em>Designing Data-Intensive Applications</em>, Martin Kleppmann (O’Reilly, 2017) · Chapter 11, pp. 425–463. Page refs are the printed page numbers in your PDF.</div>
+  <nav class="toc">
+    <a href="#s1">1 Unbounded input</a> · <a href="#s2">2 Events</a> · <a href="#s3">3 Direct messaging</a> ·
+    <a href="#s4">4 Brokers</a> · <a href="#s5">5 Load balancing</a> · <a href="#s6">6 Partitioned logs</a> ·
+    <a href="#s7">7 Dual writes</a> · <a href="#s8">8 Change data capture</a> · <a href="#s9">9 Event sourcing</a> ·
+    <a href="#s10">10 Immutability</a> · <a href="#s11">11 What you do with a stream</a> · <a href="#s12">12 Time</a> ·
+    <a href="#s13">13 Joins</a> · <a href="#s14">14 Faults</a> · <a href="#s15">15 Summary</a> ·
+    <a href="#s16">16 Terms</a> · <a href="#s17">17 Self-check</a> · <a href="#quiz">Quiz</a>
+  </nav>
+</header>
+
+<div class="tldr"><strong>TL;DR</strong>
+  <ul>
+    <li><strong>A stream never ends.</strong> Batch jobs need a finite input so they know when they are done. Users keep producing data, so you either slice time into batches or process each event as it arrives. <span class="pg">pp. 425–426</span></li>
+    <li><strong>A log keeps messages.</strong> Traditional brokers delete a message once a consumer acks it. A partitioned log (Kafka, Kinesis) is append-only: consumers track an offset and can replay. <span class="pg">pp. 429–436</span></li>
+    <li><strong>Do not dual-write.</strong> Writing the database and the search index from the application races and fails halfway. Capture the database's ordered change log and let every derived system follow it. <span class="pg">pp. 437–440</span></li>
+    <li><strong>Event time is not processing time.</strong> A restart makes a processing-time rate chart spike even when the real request rate was flat. Windows must tolerate stragglers. <span class="pg">pp. 452–454</span></li>
+    <li><strong>Exactly-once is about the visible output.</strong> A stream job cannot wait until it "finishes". Microbatches, checkpoints, a single atomic commit record, or an idempotent write keyed by offset keep retries from double-publishing. <span class="pg">pp. 459–461</span></li>
+  </ul>
+</div>
+
+<h2 id="s1">1. The input does not end</h2>
+<ul>
+  <li><strong>Chapter 10 assumed a bounded input.</strong> Sort, in particular, cannot emit early: the last record might have the smallest key and belong first. <span class="pg">p. 425</span></li>
+  <li><strong>Real data keeps arriving.</strong> Yesterday's events are not the complete set. A daily batch only reflects a change a day later. Running the slice every second, or dropping the slice and handling each event as it happens, is stream processing. <span class="pg">pp. 425–426</span></li>
+  <li><strong>A stream is data made available over time.</strong> The same idea shows up in Unix pipes, lazy lists, TCP, and audio. This chapter treats an event stream as the unbounded counterpart of a batch file. <span class="pg">p. 426</span></li>
+</ul>
+
+<h2 id="s2">2. Events, producers, consumers</h2>
+<ul>
+  <li><strong>An event is a record.</strong> It is small, self-contained, and immutable, and it usually carries a timestamp. A user click, a purchase, a sensor reading, or one line of a web log. <span class="pg">p. 426</span></li>
+  <li><strong>Encode it, then store or send it.</strong> Text, JSON, or a binary format from Chapter 4. Append it to a file, insert a row, or ship it to another node. <span class="pg">p. 426</span></li>
+  <li><strong>One producer, many consumers.</strong> The producer (publisher, sender) generates the event once. Consumers (subscribers, recipients) process it. Related events form a topic, the way related records form a file. <span class="pg">p. 426</span></li>
+  <li><strong>Polling a database works, until the delay must be small.</strong> Most polls then return nothing, so the overhead climbs. Consumers should be notified. Triggers exist, but they were an afterthought. Specialized tools took over. <span class="pg">pp. 426–427</span></li>
+</ul>
+<h3>When the producer is faster</h3>
+<ul>
+  <li><strong>Three choices:</strong> drop messages, buffer them, or apply backpressure and block the sender. Unix pipes and TCP use a small buffer and then backpressure. <span class="pg">p. 427</span></li>
+  <li><strong>A growing queue needs a plan.</strong> Does it crash when it no longer fits in memory, or spill to disk, and what does that do to throughput? <span class="pg">p. 427</span></li>
+  <li><strong>Loss is an application choice.</strong> A periodic sensor reading can miss a point. A counter cannot: every lost event is a wrong total. A large silent drop is worse than an obvious failure. <span class="pg">p. 427</span></li>
+  <li><strong>Crashes:</strong> durability means disk, replication, or both, and that costs latency. Batch jobs hide this by retrying and discarding partial output. Streams have to earn a similar guarantee later in the chapter. <span class="pg">pp. 427–428</span></li>
+</ul>
+
+<h2 id="s3">3. Direct messaging</h2>
+<ul>
+  <li><strong>No broker in the middle.</strong> UDP multicast for market data, with the application remembering packets so it can retransmit. ZeroMQ and nanomsg do publish-subscribe over TCP or IP multicast. StatsD and Brubeck ship metrics over unreliable UDP, so counters are approximate. Webhooks are an HTTP callback registered for "when this happens". <span class="pg">p. 428</span></li>
+  <li><strong>The application must expect loss.</strong> These systems assume producers and consumers stay online. An offline consumer misses what was sent. A retry buffer dies with the producer. <span class="pg">p. 428</span></li>
+</ul>
+<div class="trap"><strong>The always-online trap:</strong> retransmit-on-demand only works while the sender still has the packet. If the producer crashes, the messages it had not yet delivered are gone. <span class="pg">p. 428</span></div>
+
+<h2 id="s4">4. Message brokers</h2>
+<ul>
+  <li><strong>A broker is a database specialized for streams.</strong> Producers and consumers are clients. Durability lives on the broker, so clients can disconnect and crash. Some brokers are memory-only. Others write to disk. Slow consumers usually grow an unbounded queue rather than dropping or blocking, depending on configuration. <span class="pg">p. 429</span></li>
+  <li><strong>Producers do not wait for processing.</strong> They wait for the broker to buffer the message. Delivery to a consumer happens later, usually quickly, sometimes after a backlog. <span class="pg">p. 429</span></li>
+</ul>
+<div class="tbl"><table>
+  <tr><th></th><th>Database</th><th>Traditional broker</th></tr>
+  <tr><td>Lifetime</td><td>Kept until someone deletes it</td><td>Deleted after successful delivery</td></tr>
+  <tr><td>Working set</td><td>The whole dataset</td><td>Assumed short. A long queue on disk slows everything</td></tr>
+  <tr><td>How you select</td><td>Indexes and queries, a point-in-time snapshot</td><td>Subscribe to topics. You are told when something new arrives</td></tr>
+  <tr class="hl"><td>Stale reads ★</td><td>A later write does not invalidate your last answer</td><td>No arbitrary queries, but you do hear about new messages</td></tr>
+</table></div>
+<p class="note">Source: <span class="pg">p. 429</span>. Some brokers can join XA/JTA. The traditional shape is JMS and AMQP: RabbitMQ, ActiveMQ, HornetQ, Qpid, TIBCO EMS, IBM MQ, Azure Service Bus. <span class="pg">pp. 429–430</span></p>
+
+<h2 id="s5">5. Several consumers, and redelivery</h2>
+<figure>
+  <!-- two panels. Left x 20-380, right 420-780. Brokers y=28 h=44. Consumers y=110 h=44.
+       left: one arrow from broker splits conceptually - draw m1 to consumer B, m2 to consumer A.
+       right: both consumers get m1 and m2. -->
+  <svg viewBox="0 0 800 190" role="img" aria-label="Load balancing compared with fan-out">
+    <defs><marker id="c11a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <text class="sub" x="190" y="18">load balancing</text>
+    <rect class="box" x="90" y="28" width="200" height="44" rx="8"/><text class="lbl" x="190" y="55">broker</text>
+    <rect class="box" x="40" y="120" width="140" height="44" rx="8"/><text class="lbl" x="110" y="147">consumer A</text>
+    <rect class="box" x="210" y="120" width="140" height="44" rx="8"/><text class="lbl" x="280" y="147">consumer B</text>
+    <path class="w" d="M160 72 V96 H110 V120" marker-end="url(#c11a1)"/>
+    <path class="w" d="M220 72 V96 H280 V120" marker-end="url(#c11a1)"/>
+    <text class="sub" x="110" y="178">gets m2</text>
+    <text class="sub" x="280" y="178">gets m1</text>
+    <text class="sub b" x="600" y="18">fan-out</text>
+    <rect class="box b" x="500" y="28" width="200" height="44" rx="8"/><text class="lbl" x="600" y="55">broker</text>
+    <rect class="box b" x="450" y="120" width="140" height="44" rx="8"/><text class="lbl" x="520" y="147">consumer A</text>
+    <rect class="box b" x="620" y="120" width="140" height="44" rx="8"/><text class="lbl" x="690" y="147">consumer B</text>
+    <path class="w b" d="M560 72 V96 H520 V120" marker-end="url(#c11a1)"/>
+    <path class="w b" d="M640 72 V96 H690 V120" marker-end="url(#c11a1)"/>
+    <text class="sub b" x="520" y="178">gets m1, m2</text>
+    <text class="sub b" x="690" y="178">gets m1, m2</text>
+  </svg>
+  <figcaption>Figure 1: Load balancing shares work: each message goes to one consumer. Fan-out gives every consumer the full topic, like several batch jobs reading one file (book p. 430; original diagram).</figcaption>
+</figure>
+<ul>
+  <li><strong>Load balancing:</strong> one consumer per message, so you can add consumers to parallelize expensive work. AMQP: several clients on one queue. JMS: a shared subscription. The broker may assign messages arbitrarily. <span class="pg">p. 430</span></li>
+  <li><strong>Fan-out:</strong> every consumer gets every message, and they do not interfere. JMS topic subscriptions, AMQP exchange bindings. <span class="pg">p. 430</span></li>
+  <li><strong>Combine them:</strong> two groups each receive the full topic, and within a group only one node handles each message. <span class="pg">p. 430</span></li>
+  <li><strong>Acks:</strong> the consumer must say it finished, or the broker will redeliver. A processed message whose ack is lost looks unprocessed. Closing that gap needs an atomic commit. <span class="pg">p. 431</span></li>
+</ul>
+<figure>
+  <!-- timeline. Broker row y=36. Consumer 1 y=100 processes m4 then later m3. Consumer 2 y=160 crashes on m3. -->
+  <svg viewBox="0 0 800 236" role="img" aria-label="Redelivery puts m3 after m4">
+    <defs><marker id="c11a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <text class="sub" x="70" y="28">broker</text>
+    <rect class="box" x="140" y="16" width="70" height="36" rx="6"/><text class="lbl" x="175" y="39">m3</text>
+    <rect class="box" x="240" y="16" width="70" height="36" rx="6"/><text class="lbl" x="275" y="39">m4</text>
+    <rect class="box" x="340" y="16" width="70" height="36" rx="6"/><text class="lbl" x="375" y="39">m5</text>
+    <rect class="box" x="140" y="90" width="150" height="44" rx="8"/><text class="lbl" x="215" y="117">consumer 1</text>
+    <text class="sub" x="565" y="80">consumer 1 then sees</text>
+    <rect class="box b" x="430" y="90" width="70" height="44" rx="8"/><text class="lbl" x="465" y="117">m4</text>
+    <rect class="box o" x="530" y="90" width="70" height="44" rx="8"/><text class="lbl" x="565" y="117">m3</text>
+    <rect class="box" x="630" y="90" width="70" height="44" rx="8"/><text class="lbl" x="665" y="117">m5</text>
+    <rect class="box o" x="140" y="156" width="180" height="44" rx="8"/><text class="lbl" x="230" y="183">consumer 2</text>
+    <text class="sub o" x="420" y="224">crashed on m3, then redelivered</text>
+    <path class="w o" d="M175 52 V70 H36 V178 H140" marker-end="url(#c11a2)"/>
+    <path class="w b" d="M275 52 V90" marker-end="url(#c11a2)"/>
+    <path class="w o" d="M320 178 H565 V134" marker-end="url(#c11a2)"/>
+  </svg>
+  <figcaption>Figure 2: Consumer 2 dies while holding m3. Consumer 1 has already taken m4, then receives the redelivered m3. The pair is no longer in send order (book p. 431; original diagram).</figcaption>
+</figure>
+<div class="trap"><strong>The reordering trap:</strong> JMS and AMQP try to preserve order, but load balancing plus redelivery does not. Independent messages survive this. Causal messages do not. <span class="pg">p. 431</span></div>
+
+<h2 id="s6">6. Partitioned logs</h2>
+<ul>
+  <li><strong>Brokers forget. Files remember.</strong> Deleting a message on ack makes consumption destructive, so you cannot rerun the consumer. A new consumer only sees what arrives after it subscribes. A database client can read the past. <span class="pg">p. 432</span></li>
+  <li><strong>The hybrid is a log-based broker.</strong> Producers append. Consumers read in order and wait at the end, like <code>tail -f</code>. Partitions live on different machines and are grouped into a topic. Each partition gives every message a monotonic offset. Order holds inside a partition, not across them. <span class="pg">pp. 432–433</span></li>
+  <li><strong>Examples:</strong> Apache Kafka, Amazon Kinesis Streams, Twitter DistributedLog. They write everything to disk, partition for throughput (millions of messages a second is cited), and replicate for fault tolerance. <span class="pg">p. 433</span></li>
+</ul>
+<figure>
+  <!-- partition boxes as a row of offsets. consumer arrow stops at offset 3. -->
+  <svg viewBox="0 0 800 160" role="img" aria-label="A partition log and a consumer offset">
+    <defs><marker id="c11a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <text class="sub" x="70" y="28">offset</text>
+    <rect class="box b" x="140" y="40" width="64" height="44" rx="6"/><text class="lbl" x="172" y="67">1</text>
+    <rect class="box b" x="214" y="40" width="64" height="44" rx="6"/><text class="lbl" x="246" y="67">2</text>
+    <rect class="box b" x="288" y="40" width="64" height="44" rx="6"/><text class="lbl" x="320" y="67">3</text>
+    <rect class="box" x="362" y="40" width="64" height="44" rx="6"/><text class="lbl" x="394" y="67">4</text>
+    <rect class="box" x="436" y="40" width="64" height="44" rx="6"/><text class="lbl" x="468" y="67">5</text>
+    <rect class="box" x="510" y="40" width="64" height="44" rx="6"/><text class="lbl" x="542" y="67">6</text>
+    <path class="w b" id="p-off" d="M172 110 H320" marker-end="url(#c11a3)"/>
+    <text class="sub b" x="246" y="132">consumer offset: read through 3</text>
+    <circle class="pulse" r="5"><animateMotion dur="2.4s" repeatCount="indefinite"><mpath href="#p-off"/></animateMotion></circle>
+  </svg>
+  <figcaption>Figure 3: Reading the log does not delete it. The offset says what this consumer has finished. Another consumer can sit at a different offset on the same partition (book pp. 433–434; original diagram).</figcaption>
+</figure>
+<ul>
+  <li><strong>Fan-out is free:</strong> readers do not disturb each other. Load balancing assigns whole partitions to consumers in a group, not individual messages. <span class="pg">p. 434</span></li>
+  <li><strong>Two limits:</strong> you cannot have more consumers than partitions, and a slow message blocks the rest of its partition (head-of-line blocking). If each message is expensive and order does not matter, a JMS/AMQP broker is the better fit. If throughput is high, each message is cheap, and order matters, the log wins. <span class="pg">p. 434</span></li>
+  <li><strong>Offsets replace per-message acks.</strong> Everything below the offset is done. The broker records the offset now and then. It is the same idea as a replication log sequence number: the consumer is a follower. On failover, the next consumer resumes at the last recorded offset, so anything processed but not checkpointed runs twice. <span class="pg">pp. 434–435</span></li>
+  <li><strong>Disk is a big ring buffer.</strong> Old segments are deleted or archived. A consumer that falls past a deleted segment misses messages, and only that consumer is hurt. A rough calculation in the chapter: a 6 TB drive at 150 MB/s fills in about 11 hours, so a real deployment that does not saturate the disk often keeps days or weeks. Alert when a consumer lags the head. <span class="pg">p. 435</span></li>
+  <li><strong>Replay:</strong> move the offset backward and write the output somewhere else. Repeat with different code. That is the batch habit: input stays, derived output is a rerunnable transform. <span class="pg">p. 436</span></li>
+</ul>
+
+<h2 id="s7">7. Keeping systems in sync</h2>
+<ul>
+  <li><strong>One application, many copies.</strong> OLTP database, cache, search index, warehouse. Each copy is shaped for its own queries. A full dump plus ETL is the batch way to refresh the warehouse. <span class="pg">pp. 436–437</span></li>
+  <li><strong>Dual writes</strong> have the application update each system itself: database, then search index, then cache. Two clients can interleave so the database ends on B and the search index ends on A, with no error. Without version vectors you will not even notice. <span class="pg">pp. 437–438</span></li>
+  <li><strong>A partial failure is the same inconsistency,</strong> and making both writes succeed or both fail is atomic commit. Each system may have its own leader, so neither is following the other. <span class="pg">p. 438</span></li>
+</ul>
+<figure>
+  <!-- client1 and client2 on the sides. DB and search in the middle. Final values labeled. -->
+  <svg viewBox="0 0 800 240" role="img" aria-label="Dual writes leave the database and the search index disagreeing">
+    <defs><marker id="c11a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <rect class="box" x="24" y="28" width="160" height="52" rx="8"/><text class="lbl" x="104" y="59">client 1: A</text>
+    <rect class="box" x="24" y="156" width="160" height="52" rx="8"/><text class="lbl" x="104" y="187">client 2: B</text>
+    <rect class="box o" x="520" y="28" width="200" height="52" rx="8"/><text class="lbl" x="620" y="50">database</text><text class="sub o" x="620" y="68">ends as B</text>
+    <rect class="box o" x="520" y="156" width="200" height="52" rx="8"/><text class="lbl" x="620" y="178">search index</text><text class="sub o" x="620" y="196">ends as A</text>
+    <path class="w" d="M184 44 H520" marker-end="url(#c11a4)"/>
+    <path class="w" d="M184 172 H270 V78 H520" marker-end="url(#c11a4)"/>
+    <path class="w o" d="M184 196 H520" marker-end="url(#c11a4)"/>
+    <path class="w o" d="M184 56 H400 V168 H520" marker-end="url(#c11a4)"/>
+    <text class="sub" x="340" y="36">1. A</text>
+    <text class="sub" x="330" y="118">4. B</text>
+    <text class="sub o" x="340" y="220">2. B</text>
+    <text class="sub o" x="448" y="118">3. A</text>
+    <text class="sub o" x="620" y="118">both succeed</text>
+  </svg>
+  <figcaption>Figure 4: Client 1 writes A, client 2 writes B. The database applies A then B. The search index applies B then A. Both calls succeeded (book pp. 437–438; original diagram).</figcaption>
+</figure>
+<div class="trap"><strong>The two-leaders trap:</strong> state-machine replication works when one leader orders the writes. A database leader and a search-index leader that do not follow each other will diverge. <span class="pg">p. 438</span></div>
+
+<h2 id="s8">8. Change data capture</h2>
+<ul>
+  <li><strong>Replication logs were an internal detail.</strong> Clients were supposed to use the query language, not parse the log, so for a long time there was no supported way to copy every change into a search index or a cache. <span class="pg">p. 439</span></li>
+  <li><strong>CDC</strong> observes every write and exports it, ideally as a stream, in the order it was committed. Apply that stream to the search index and the index matches the database. Derived systems are just consumers. <span class="pg">p. 439</span></li>
+  <li><strong>One leader again.</strong> The source database leads. A log-based broker transports the events without the reordering in Figure 2. Triggers can fill a changelog table, but they are fragile and slow. Parsing the replication log is sturdier, and schema changes are the hard part. <span class="pg">pp. 439–440</span></li>
+  <li><strong>Tools named in the chapter:</strong> LinkedIn Databus, Facebook Wormhole, Yahoo Sherpa, Bottled Water (Postgres WAL), Maxwell and Debezium (MySQL binlog), Mongoriver (MongoDB oplog), Oracle GoldenGate. <span class="pg">p. 440</span></li>
+  <li><strong>Async on purpose.</strong> The source does not wait for consumers, so a slow consumer cannot stall it. You inherit replication lag. <span class="pg">p. 440</span></li>
+  <li><strong>A new index needs a snapshot</strong> aligned to a log offset, unless you still have every change ever. Some tools include the snapshot. Others leave it to you. <span class="pg">p. 440</span></li>
+  <li><strong>Log compaction</strong> keeps the latest value per key (a null is a delete). Disk then depends on current data, not on history. A new consumer can start at offset 0 and rebuild a full copy without another snapshot. Kafka does this, which lets the log be durable storage, not only a transient queue. <span class="pg">p. 441</span></li>
+  <li><strong>Change streams as an API:</strong> RethinkDB query subscriptions, Firebase and CouchDB change feeds, Meteor on the MongoDB oplog. Kafka Connect lands CDC into Kafka for indexes and for later stream jobs. <span class="pg">p. 441</span></li>
+</ul>
+<figure>
+  <!-- source db, log, two derived boxes. -->
+  <svg viewBox="0 0 800 170" role="img" aria-label="Change data capture from one database to derived systems">
+    <defs><marker id="c11a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <rect class="box b" x="24" y="58" width="170" height="52" rx="8"/><text class="lbl" x="109" y="89">source database</text>
+    <rect class="box b" x="250" y="58" width="180" height="52" rx="8"/><text class="lbl" x="340" y="82">ordered log</text><text class="sub b" x="340" y="98">X=A then X=B</text>
+    <rect class="box" x="500" y="20" width="180" height="48" rx="8"/><text class="lbl" x="590" y="49">search index</text>
+    <rect class="box" x="500" y="96" width="180" height="48" rx="8"/><text class="lbl" x="590" y="125">warehouse</text>
+    <path class="w b" id="p-cdc" d="M194 84 H250" marker-end="url(#c11a5)"/>
+    <path class="w b" d="M430 76 H470 V44 H500" marker-end="url(#c11a5)"/>
+    <path class="w b" d="M430 92 H470 V120 H500" marker-end="url(#c11a5)"/>
+    <circle class="pulse" r="5"><animateMotion dur="2s" repeatCount="indefinite"><mpath href="#p-cdc"/></animateMotion></circle>
+  </svg>
+  <figcaption>Figure 5: One ordered log feeds every derived system. They apply the same changes, so they do not invent a second order (book p. 439; original diagram).</figcaption>
+</figure>
+
+<h2 id="s9">9. Event sourcing</h2>
+<ul>
+  <li><strong>Same log idea, higher up.</strong> CDC lets the application update and delete freely, then extracts the log underneath. The application need not know. Event sourcing makes the application write immutable events on purpose. Updates and deletes of the log are discouraged. Events describe what happened in the domain, not a row image. <span class="pg">p. 442</span></li>
+  <li><strong>Users want current state, not the diary.</strong> A cart page shows the cart, not every add and remove. The transform from log to state must be deterministic so a replay matches. <span class="pg">p. 442</span></li>
+  <li><strong>Compaction differs.</strong> A CDC update usually carries the whole new record, so the latest event for a key is enough. An event-sourced event is an intent. Later events do not replace earlier ones, so you need the history. Snapshots of derived state are an optimization. The raw events are meant to be kept. <span class="pg">pp. 442–443</span></li>
+  <li><strong>Commands fail. Events do not.</strong> A request starts as a command (this username might be taken). After validation it is an event: a durable fact. A later cancellation is a new event. Consumers must not reject an event they already see in the log. Validation is synchronous, before the append. A tentative reservation plus a later confirmation can move the check into an async process. <span class="pg">p. 443</span></li>
+</ul>
+
+<h2 id="s10">10. State, streams, and immutability</h2>
+<ul>
+  <li><strong>State is the integral of events.</strong> Available seats are the reservations so far. A balance is the credits and debits. A changelog and the current rows are two views of one history. Differentiating state by time gives a change stream. The analogy stops quickly (a second derivative is not meaningful) but it is a useful picture. <span class="pg">p. 444</span></li>
+  <li><strong>The truth is the log.</strong> Helland's line, paraphrased: the database is a cache of the latest values in the log. <span class="pg">p. 444</span></li>
+  <li><strong>Accountants do not use erasers.</strong> A wrong entry stays. A later entry compensates. If a published figure was wrong, the next period includes a correction. Immutable events also keep facts a mutable row would drop, such as an item added to a cart and then removed. <span class="pg">p. 445</span></li>
+  <li><strong>Many read models, one log.</strong> Build a new view beside the old one, then retire the old one. That is often easier than a schema migration. CQRS is the name for separating the write form from the read form. Denormalizing the read view is reasonable because the translation keeps it current. Twitter home timelines are the example: tweets copied into every follower's inbox, maintained by the fan-out service. <span class="pg">pp. 445–446</span></li>
+  <li><strong>Async reads can miss your own write.</strong> Update the read view in the same transaction as the append, or accept lag. On the other hand, one self-contained event is a single atomic append. If state is partitioned the same way as the log, a single-threaded consumer needs no write locks: the log already serialized the partition. <span class="pg">p. 447</span></li>
+  <li><strong>Sometimes you must really delete.</strong> Privacy rules, or a leaked secret. Appending "consider this deleted" is not enough. You rewrite history. Datomic calls it excision. Fossil calls it shunning. Copies in storage engines, SSDs, and backups make true deletion "harder to retrieve", not impossible. <span class="pg">p. 447</span></li>
+</ul>
+
+<h2 id="s11">11. What you do with a stream</h2>
+<ul>
+  <li><strong>Three endings:</strong> write storage (the streaming version of a batch output), push to a person (email, notification, dashboard), or derive another stream. An operator or job reads inputs and appends outputs elsewhere. Partitioning looks like Chapter 10. <span class="pg">pp. 448–449</span></li>
+  <li><strong>The stream never finishes.</strong> Sort-merge joins do not apply, because sort needs the whole input. Restarting a years-long job from the first event is not a plan. <span class="pg">p. 449</span></li>
+</ul>
+<div class="tbl"><table>
+  <tr><th>Use</th><th>What is stored</th><th>What flows past</th></tr>
+  <tr><td>Complex event processing</td><td>The pattern query, long-term</td><td>Events, looking for a match. Esper, InfoSphere Streams, Apama, StreamBase, SQLstream</td></tr>
+  <tr class="hl"><td>Stream analytics ★</td><td>Windowed aggregates</td><td>Many events. Rates, rolling averages, this week versus last week. Storm, Spark Streaming, Flink, Samza, Kafka Streams, Cloud Dataflow</td></tr>
+  <tr><td>Materialized views</td><td>All events, or the compacted log</td><td>A window back to the beginning. Samza and Kafka Streams lean on compaction</td></tr>
+  <tr><td>Search on a stream</td><td>The queries (and sometimes an index of them)</td><td>Documents. News monitoring, "tell me when a listing matches"</td></tr>
+</table></div>
+<p class="note">Source: <span class="pg">pp. 449–451</span>. Bloom filters, HyperLogLog, and approximate percentiles save memory. Stream processing itself is not inherently lossy. <span class="pg">p. 450</span></p>
+<ul>
+  <li><strong>Actors are not stream processors.</strong> Actors manage concurrency. Messages are often ephemeral and one-to-one, and the graph can have cycles. Event logs are durable and multi-subscriber, and stream jobs are usually acyclic. Storm's distributed RPC is a crossover: user queries join the event flow. <span class="pg">p. 452</span></li>
+</ul>
+
+<h2 id="s12">12. Time</h2>
+<ul>
+  <li><strong>Batch jobs trust the timestamp inside the event.</strong> The machine's clock during the job is irrelevant. Using event time also makes a rerun deterministic. <span class="pg">p. 452</span></li>
+  <li><strong>Many stream frameworks use processing time,</strong> the local clock when the event is handled. That is fine when the delay is tiny. It breaks when the consumer restarts, replays, or simply lags. <span class="pg">pp. 452–453</span></li>
+  <li><strong>Order across servers is not creation order.</strong> Request A can be handled before request B and still reach the broker second. The chapter's analogy: watching the Star Wars films in release order is not narrative order. Episode number is event time. The night you watched it is processing time. <span class="pg">p. 453</span></li>
+</ul>
+<figure>
+  <!-- two bar rows. processing time has a spike. event time is flat. -->
+  <svg viewBox="0 0 800 180" role="img" aria-label="A processing-time rate spike during a restart">
+    <text class="sub o" x="150" y="22">rate by processing time</text>
+    <rect class="box" x="40" y="70" width="36" height="28" rx="3"/>
+    <rect class="box" x="86" y="70" width="36" height="28" rx="3"/>
+    <rect class="box o" x="132" y="36" width="36" height="62" rx="3"/>
+    <rect class="box o" x="178" y="28" width="36" height="70" rx="3"/>
+    <rect class="box" x="224" y="70" width="36" height="28" rx="3"/>
+    <text class="sub o" x="190" y="120">restart backlog</text>
+    <text class="sub b" x="520" y="22">actual request rate</text>
+    <rect class="box b" x="400" y="70" width="36" height="28" rx="3"/>
+    <rect class="box b" x="446" y="70" width="36" height="28" rx="3"/>
+    <rect class="box b" x="492" y="70" width="36" height="28" rx="3"/>
+    <rect class="box b" x="538" y="70" width="36" height="28" rx="3"/>
+    <rect class="box b" x="584" y="70" width="36" height="28" rx="3"/>
+    <text class="sub b" x="510" y="120">steady</text>
+  </svg>
+  <figcaption>Figure 6: Counting by processing time turns a one-minute outage into a fake spike. The events' own timestamps stay flat (book p. 453; original diagram).</figcaption>
+</figure>
+<ul>
+  <li><strong>You never know a window is complete.</strong> After a quiet period you can close it, and a buffered event can still show up. Ignore stragglers and watch the drop metric, or publish a correction. A low watermark ("no more events before t") helps, but client-generated timestamps can still be older than the watermark. <span class="pg">pp. 454–455</span></li>
+  <li><strong>Whose clock:</strong> a phone offline for a day should stamp the user action, but a user-controlled clock can be wrong. Log three times: event on the device, send on the device, receive on the server. The gap estimates the offset, if the network delay is small and the offset did not change. Batch jobs have the same problem. Streams just notice it more. <span class="pg">p. 455</span></li>
+</ul>
+<div class="tbl"><table>
+  <tr><th>Window</th><th>Shape</th></tr>
+  <tr><td>Tumbling</td><td>Fixed length, no overlap. Round the timestamp to the minute</td></tr>
+  <tr><td>Hopping</td><td>Fixed length, overlap. A 5-minute window that advances 1 minute. Sum adjacent tumbling windows</td></tr>
+  <tr><td>Sliding</td><td>Events within some gap of each other, not aligned to a clock. Keep a time-sorted buffer and drop expired events</td></tr>
+  <tr class="hl"><td>Session ★</td><td>No fixed length. One user's events, closed after inactivity (for example 30 minutes)</td></tr>
+</table></div>
+<p class="note">Source: <span class="pg">p. 456</span></p>
+
+<h2 id="s13">13. Stream joins</h2>
+<ul>
+  <li><strong>Stream-stream (window join):</strong> a search event and a later click share a session id. The click may never come, or come days later, or arrive first. Pick a window (an hour, say). Embedding the search inside the click drops the searches that were not clicked, so the click-through rate is wrong. The processor keeps recent events indexed by session id. <span class="pg">p. 457</span></li>
+  <li><strong>Stream-table (enrichment):</strong> activity events plus a user profile. A remote lookup per event is slow and can crush the database. Keep a local copy, and keep it fresh with CDC. A batch join used a snapshot. This copy changes for as long as the job runs. <span class="pg">pp. 457–458</span></li>
+  <li><strong>Table-table:</strong> a home timeline is a materialized join of tweets and follows. A new tweet fans out to followers. A follow or unfollow edits the timeline. An unfollow must use the current follower set, so event order on that state matters. The chapter notes the product rule: a change on either side is joined with the current other side. <span class="pg">pp. 458–459</span></li>
+  <li><strong>Across partitions there is no order.</strong> Which profile version an activity event sees depends on interleaving. An unordered interleaving makes the join non-deterministic: a replay can differ. Logging the interleaving is not, by itself, enough to recover from faults. <span class="pg">p. 459</span></li>
+</ul>
+
+<h2 id="s14">14. Fault tolerance</h2>
+<ul>
+  <li><strong>Batch exactly-once</strong> means the published output matches a fault-free run. Tasks may actually run more than once. Failed output is discarded. A stream cannot wait until the job "completes" before publishing. <span class="pg">pp. 459–460</span></li>
+  <li><strong>Microbatching</strong> (Spark Streaming) cuts the stream into small blocks, often about one second. Smaller blocks cost more coordination. Larger blocks add delay. The batch size is itself a processing-time tumbling window. Bigger windows must carry state forward. <span class="pg">p. 460</span></li>
+  <li><strong>Flink checkpoints</strong> operator state on a barrier in the stream, without freezing the window size. After a crash, restart from the checkpoint and drop output produced since then. <span class="pg">p. 460</span></li>
+  <li><strong>Side effects escape.</strong> A database write, an email, or a publish to an outside broker cannot be unsent by the framework. Restarting then does it twice. <span class="pg">pp. 460–461</span></li>
+  <li><strong>Atomic commit, narrowed:</strong> outputs, state changes, and the input ack all happen or none do. In a restricted setting this can be one atomic write of the commit record (Cloud Dataflow; similar plans were noted for Kafka), not a general XA transaction. <span class="pg">p. 461</span></li>
+  <li><strong>Idempotence:</strong> setting a key to a fixed value is safe to repeat. Incrementing a counter is not. Store the Kafka offset beside the value so a replay can see that this update already landed. Storm Trident is the same idea. You need the same messages in the same order, deterministic processing, no concurrent writer, and fencing so a "dead" node cannot keep writing. <span class="pg">p. 461</span></li>
+  <li><strong>Rebuild state:</strong> a remote lookup per message is slow. Keep state local and snapshot it (Flink to HDFS) or replicate changes to a compacted Kafka topic (Samza, Kafka Streams). Short windows and CDC replicas can also be rebuilt from the input log. <span class="pg">p. 462</span></li>
+</ul>
+<div class="trap"><strong>The email-twice trap:</strong> checkpoints give exactly-once only inside the framework. The moment an operator sends mail or writes another system, a retry repeats the side effect unless that write is idempotent or committed atomically with the input offset. <span class="pg">pp. 460–461</span></div>
+
+<h2 id="s15">15. Summary</h2>
+<ul>
+  <li><strong>Brokers are the filesystem of streaming.</strong> AMQP/JMS assigns and acks individual messages, then deletes them. Good for a task queue where order and replay do not matter. A log assigns a whole partition, keeps order, and lets you rewind an offset. <span class="pg">pp. 462–463</span></li>
+  <li><strong>Streams come from users, sensors, and feeds,</strong> and also from database writes, via CDC or event sourcing. Compaction can retain a full copy of current state. Consuming from the start builds a new view. <span class="pg">p. 463</span></li>
+  <li><strong>Processing uses:</strong> pattern search (CEP), windowed aggregation, and derived data (materialized views). Time is the hard part: event timestamps versus processing time, and stragglers after you closed the window. <span class="pg">p. 463</span></li>
+  <li><strong>Three joins:</strong> two events in a window, an activity stream enriched from a changelog, or two changelogs maintaining a join. Fault tolerance discards partial output at a finer grain than "the whole job": microbatches, checkpoints, transactions, or idempotent writes. <span class="pg">p. 463</span></li>
+</ul>
+
+<h2 id="s16">16. Key terminology</h2>
+<dl class="terms">
+  <dt>Event / topic <span class="pg">p. 426</span></dt><dd>An immutable record of something that happened. Related events form a topic.</dd>
+  <dt>Backpressure <span class="pg">p. 427</span></dt><dd>Block the producer when the buffer is full, instead of dropping or queueing without bound.</dd>
+  <dt>Message broker <span class="pg">p. 429</span></dt><dd>A server that buffers messages between producer and consumer clients. Traditional brokers delete on ack.</dd>
+  <dt>Load balancing / fan-out <span class="pg">p. 430</span></dt><dd>One consumer per message, or every consumer gets every message.</dd>
+  <dt>Partitioned log / offset <span class="pg">pp. 433–434</span></dt><dd>An append-only, totally ordered partition. The consumer offset is how far this reader has got.</dd>
+  <dt>Dual write <span class="pg">p. 437</span></dt><dd>Application code writes the same change to two systems. Races and partial failure leave them inconsistent.</dd>
+  <dt>Change data capture <span class="pg">p. 439</span></dt><dd>Export the ordered writes of a database so other systems can follow them.</dd>
+  <dt>Log compaction <span class="pg">p. 441</span></dt><dd>Keep the latest value per key so a consumer can rebuild current state from the log.</dd>
+  <dt>Event sourcing <span class="pg">p. 442</span></dt><dd>The application appends immutable domain events. Current state is derived.</dd>
+  <dt>Command vs event <span class="pg">p. 443</span></dt><dd>A command may still fail validation. An event is a fact already in the log.</dd>
+  <dt>CQRS <span class="pg">p. 446</span></dt><dd>Separate the write model from one or more read-optimized views.</dd>
+  <dt>Event time / processing time <span class="pg">pp. 452–453</span></dt><dd>When it happened, versus when the stream processor handled it.</dd>
+  <dt>Tumbling / hopping / sliding / session window <span class="pg">p. 456</span></dt><dd>Fixed non-overlapping, fixed overlapping, gap-based, or inactivity-based groups of events.</dd>
+  <dt>Exactly-once semantics <span class="pg">p. 460</span></dt><dd>Visible output matches a run in which each record was processed once, even if tasks were retried.</dd>
+  <dt>Microbatching / checkpoint <span class="pg">p. 460</span></dt><dd>Tiny batches (Spark Streaming), or periodic state snapshots on a barrier (Flink).</dd>
+  <dt>Idempotent write <span class="pg">p. 461</span></dt><dd>Repeating the operation does not change the outcome. An offset beside the value makes a replay recognizable.</dd>
+</dl>
+
+<h2 id="s17">17. Self-check</h2>
+<details><summary>Why can't a stream job use a sort-merge join the way MapReduce does?</summary>Sort needs the entire input before it can emit, and a stream has no last record. <span class="pg">pp. 425, 449</span></details>
+<details><summary>A metrics counter is sent over UDP and some datagrams are lost. What is wrong with the total?</summary>Every lost event under-counts. Periodic sensor readings can tolerate a gap. Counters cannot. <span class="pg">p. 427</span></details>
+<details><summary>Why do JMS and AMQP still reorder messages?</summary>Load balancing plus redelivery. A consumer can die holding m3 while another is already processing m4, and m3 is then delivered later. <span class="pg">p. 431</span></details>
+<details><summary>How does a log-based consumer say what it has finished, if there is no per-message ack?</summary>With an offset. Everything below it is done. The broker only has to store that number now and then. <span class="pg">p. 434</span></details>
+<details><summary>Two clients dual-write X. The database ends as B and the search index ends as A. Did a write fail?</summary>Not necessarily. The writes were interleaved in opposite orders. Both calls can succeed. <span class="pg">pp. 437–438</span></details>
+<details><summary>Why is a log-compacted topic enough to rebuild a search index?</summary>It still has the latest value for every key, so a consumer from offset 0 sees a full copy without a new snapshot. <span class="pg">p. 441</span></details>
+<details><summary>Why can't you compact an event-sourced log the way you compact CDC?</summary>Events are intents, not full new row images. Later events do not replace earlier ones, so the history is required. <span class="pg">pp. 442–443</span></details>
+<details><summary>A user reserves a seat and the command is still being checked. Is that an event yet?</summary>No. It becomes an event only after validation succeeds. Consumers are not allowed to reject it after that. <span class="pg">p. 443</span></details>
+<details><summary>You redeploy a stream processor and the "requests per second" chart spikes. What did you measure?</summary>Processing time, including the backlog drained after the restart. Event timestamps would have stayed flat. <span class="pg">p. 453</span></details>
+<details><summary>A click arrives before its search event. Can a stream-stream join still count it?</summary>Yes, if both fall inside the join window. The processor keeps state for the window and matches on session id either way around. <span class="pg">p. 457</span></details>
+<details><summary>Why is embedding the search details inside the click event not a substitute for the join?</summary>You lose the searches that nobody clicked, so the click-through rate is wrong. <span class="pg">p. 457</span></details>
+<details><summary>Checkpoints made the operator output exactly-once inside Flink. You also send an email. What can still happen twice?</summary>The email. External side effects are outside the framework's ability to discard. <span class="pg">pp. 460–461</span></details>
+<details><summary>How do you make a database write idempotent when replaying Kafka?</summary>Store the message offset with the value, and skip the write if that offset was already applied. <span class="pg">p. 461</span></details>
+
+<h2 id="quiz">Quiz</h2>
+<p class="note">46 questions covering every section. Choose Quick (10 random) or Full. Pick an answer to see the explanation and page.</p>
+<div class="quiz" data-src="quiz-data" data-id="ch11"></div>
+<script type="application/json" id="quiz-data">[
+{"section":"Unbounded input","q":"Why must a daily batch job wait until the end of the day?","options":["Because disks cannot append","Because the input is treated as a finite chunk, and the job needs to know when that chunk is complete","Because stream processors cannot count","Because sort is illegal on logs"],"answer":1,"explain":"Batch processing assumes a bounded input. The day's file is an artificial slice of data that actually never stops arriving.","page":"pp. 425–426"},
+{"section":"Unbounded input","q":"What breaks if you try to sort a stream the way MapReduce sorts a file?","options":["Nothing. Sort emits as soon as the first record arrives","The last record might have the smallest key, so you cannot start the output early","Sort requires a message broker","Offsets are not monotonic"],"answer":1,"explain":"Sort has to see the entire input. A stream has no last record, so that approach does not carry over.","page":"p. 425"},
+{"section":"Events","q":"In this chapter, an event is best described as what?","options":["A mutable row that consumers update in place","A small, self-contained, immutable record of something that happened, usually with a timestamp","A query stored in a database","A TCP connection"],"answer":1,"explain":"A page view, a purchase, or a sensor reading are events. Encoding can be text, JSON, or a binary format from Chapter 4.","page":"p. 426"},
+{"section":"Events","q":"Why does frequent polling of a database become a bad way to deliver events?","options":["Databases cannot store timestamps","Most polls find nothing, so overhead grows as you poll more often","Polling deletes the rows","Only one consumer is allowed"],"answer":1,"explain":"Notification is a better fit for low delay. Database triggers exist but were not designed as a general event mechanism.","page":"p. 427"},
+{"section":"Messaging choices","q":"Unix pipes and TCP respond to a full buffer by doing what?","options":["Dropping the newest bytes","Applying backpressure: the sender blocks until the recipient drains the buffer","Writing an unbounded queue to disk","Acknowledging messages that were never sent"],"answer":1,"explain":"The three broad options are drop, buffer, or backpressure. Pipes and TCP use a small fixed buffer and then block the sender.","page":"p. 427"},
+{"section":"Messaging choices","q":"Which loss is more serious?","options":["One missed periodic temperature reading","A lost event that was supposed to increment a counter","A metric that will be sent again in a few seconds","A duplicate sensor point"],"answer":1,"explain":"An updated sensor value arrives soon. Every lost event in a count makes the counter wrong. A large silent drop may not even look like a failure.","page":"p. 427"},
+{"section":"Direct messaging","q":"StatsD sends counters over UDP. What does the chapter say about the result?","options":["The totals are exact if the network is mostly reliable","The totals are at best approximate, because UDP can drop datagrams","UDP provides exactly-once delivery","The broker stores every datagram"],"answer":1,"explain":"Counter metrics are only correct if every message arrives. Unreliable UDP makes them approximate.","page":"p. 428"},
+{"section":"Direct messaging","q":"A producer retries failed webhook deliveries from an in-memory buffer, then crashes. What is lost?","options":["Nothing. The consumer already has a copy","Messages that had not been delivered, because the retry buffer died with the producer","Only messages older than one hour","The consumer's offset"],"answer":1,"explain":"Direct messaging generally assumes both sides stay online. Retransmit-on-demand needs the sender to still remember the data.","page":"p. 428"},
+{"section":"Brokers","q":"A producer sends to a traditional message broker. What does it usually wait for?","options":["The consumer to finish processing","The broker to confirm it has buffered the message","A batch job to complete","Both database replicas to apply the write"],"answer":1,"explain":"Consumers are asynchronous. Delivery may be a fraction of a second later, or much later if the queue is backlogged.","page":"p. 429"},
+{"section":"Brokers","q":"How do most traditional brokers treat a message after consumers have acknowledged it?","options":["They keep it until an operator deletes it","They delete it, so the broker is a poor long-term store","They compact it by primary key","They move it to a search index"],"answer":1,"explain":"Databases keep data until it is explicitly deleted. Brokers that delete on delivery assume short queues. A long on-disk queue can hurt throughput.","page":"p. 429"},
+{"section":"Load balancing and fan-out","q":"Two independent services must each see every order event. Which pattern is that?","options":["Load balancing","Fan-out","Log compaction","A tumbling window"],"answer":1,"explain":"Fan-out delivers each message to all consumers. Load balancing delivers each message to only one, so they can share expensive work.","page":"p. 430"},
+{"section":"Load balancing and fan-out","q":"Consumer 2 crashes while processing m3. Consumer 1 is already processing m4. After redelivery, what can consumer 1 observe?","options":["m3 then m4, always","m4 then m3, so send order is not preserved","Neither message, because the broker deleted both","m3 twice and never m4"],"answer":1,"explain":"Acknowledgements plus load balancing reorder messages even when the broker otherwise tries to keep order. JMS and AMQP both want order, and this combination still breaks it.","page":"p. 431"},
+{"section":"Load balancing and fan-out","q":"A message was fully processed, but the acknowledgement was lost. What does the broker do?","options":["It assumes success","It redelivers, so the message may be processed twice unless you have an atomic commit","It compacts the log","It blocks all producers"],"answer":1,"explain":"No ack means not processed, from the broker's point of view. Closing the gap with 'maybe the work happened' needs an atomic commit protocol.","page":"p. 431"},
+{"section":"Partitioned logs","q":"What does a consumer offset mean?","options":["The hash of the message key","Messages with a smaller offset are done, and messages with a greater offset have not been seen","The number of partitions in the topic","How many times the message was redelivered"],"answer":1,"explain":"The broker does not track an acknowledgement per message. It periodically records the offset. That is the same idea as a replication log sequence number.","page":"p. 434"},
+{"section":"Partitioned logs","q":"You want message-by-message parallelism, and order does not matter. Which broker style does the chapter prefer?","options":["A log that assigns whole partitions to one consumer","JMS/AMQP, which can hand individual messages to different consumers","Only direct UDP","A single unpartitioned disk"],"answer":1,"explain":"A log cannot use more consumers than partitions, and one slow message blocks the rest of the partition. The log is better when messages are cheap, throughput is high, and order matters.","page":"p. 434"},
+{"section":"Partitioned logs","q":"A 6 TB drive is written at 150 MB/s. About how long until it is full, in the chapter's estimate?","options":["11 minutes","11 hours","11 days","11 weeks"],"answer":1,"explain":"That is a back-of-the-envelope upper bound. Real deployments do not use the full write bandwidth, so the log often retains days or weeks.","page":"p. 435"},
+{"section":"Partitioned logs","q":"How do you reprocess yesterday's messages on a log?","options":["You cannot. Acks already deleted them","Start a consumer at yesterday's offsets and write the output somewhere else","Ask the broker to un-acknowledge every message","Poll the database once a day"],"answer":1,"explain":"Reading a log does not change it. The offset is under the consumer's control, so replay is a repeatable transform, like a batch job.","page":"p. 436"},
+{"section":"Dual writes","q":"Client 1 sets X to A and client 2 sets X to B, each writing the database and then the search index. The database ends as B and the index ends as A. What happened?","options":["The search index rejected A","The writes were interleaved. Both can succeed, and the systems stay inconsistent","Change data capture compacted the wrong key","A low watermark dropped client 2"],"answer":1,"explain":"The database saw A then B. The index saw B then A. Without something like version vectors, one value silently overwrites the other.","page":"pp. 437–438"},
+{"section":"Dual writes","q":"Why doesn't 'each system has its own leader' fix dual writes?","options":["Leaders cannot replicate","Neither leader follows the other, so there is no single order of writes","Leaders require UDP","Search indexes cannot have leaders"],"answer":1,"explain":"State-machine replication works among replicas of one leader. Two leaders that do not follow each other can conflict.","page":"p. 438"},
+{"section":"Change data capture","q":"What problem does change data capture address?","options":["Sorting an unbounded stream","Getting an ordered stream of database writes into other systems, such as a search index","Replacing TCP backpressure","Making UDP counters exact"],"answer":1,"explain":"Replication logs were long an internal detail. CDC extracts changes so derived systems can apply them in the same order.","page":"p. 439"},
+{"section":"Change data capture","q":"The source database commits without waiting for the search index to apply the change. What do you gain and what do you keep?","options":["The source stays fast if a consumer is slow, and you still have replication lag","Exactly-once emails","A synchronous distributed transaction with no lag","Load balancing of search queries"],"answer":0,"explain":"CDC is usually asynchronous, like a message broker. A slow consumer does not stall the system of record. Lag is the cost.","page":"p. 440"},
+{"section":"Change data capture","q":"Log compaction keeps which record for each key?","options":["Every historical version","Only the most recent update, with a null meaning delete","Only inserts, never updates","A random sample"],"answer":1,"explain":"Disk then depends on the current database size, not on how many writes ever happened. A new consumer from offset 0 can rebuild a full copy.","page":"p. 441"},
+{"section":"Change data capture","q":"You want a brand-new search index and the log has been truncated. What else do you need?","options":["Nothing. Recent changes are enough","A consistent snapshot that corresponds to a known offset, then the log after that point","A second leader on the search index","UDP retransmit"],"answer":1,"explain":"Recent changes miss rows that were not updated recently. The snapshot and the log position have to line up. Compaction is the alternative that avoids another snapshot.","page":"p. 440"},
+{"section":"Event sourcing","q":"How is event sourcing different from change data capture?","options":["CDC forbids deletes, and event sourcing parses the binlog","The application writes immutable domain events itself. CDC extracts a log from a database the application still updates freely","They are the same mechanism","Event sourcing deletes messages on ack"],"answer":1,"explain":"CDC is invisible to the writing application. Event sourcing makes the event log the way the application records what happened.","page":"p. 442"},
+{"section":"Event sourcing","q":"Why is log compaction not the same for event sourcing as for CDC?","options":["Event-sourced events are intents, and later events do not replace earlier ones","Event stores cannot append","CDC events have no keys","Compaction requires a message to be acknowledged first"],"answer":0,"explain":"A CDC event often contains the whole new record, so the latest one wins. Reconstructing event-sourced state needs the history. Snapshots are only a performance shortcut.","page":"pp. 442–443"},
+{"section":"Event sourcing","q":"A username registration is still being checked for uniqueness. What is it?","options":["An event, already immutable","A command, which may still fail. It becomes an event only if validation succeeds","A changelog null","A session window"],"answer":1,"explain":"Once it is an event, consumers must not reject it. Validation happens synchronously, before the append. A later cancellation is a separate event.","page":"p. 443"},
+{"section":"Immutability","q":"How does the chapter relate application state to an event stream?","options":["State is the integral of the stream over time, and a change stream is like differentiating state","State replaces the log, so the log can be deleted immediately","They contradict each other and cannot both be stored","State is the second derivative of the log"],"answer":0,"explain":"A balance is the sum of credits and debits. The analogy is limited, but mutable state and an append-only log are two sides of one history.","page":"p. 444"},
+{"section":"Immutability","q":"An accountant finds a wrong ledger line. What do they do?","options":["Erase it","Append a compensating transaction. The wrong line stays for audit","Compact the ledger to the latest balance only","Dual-write a corrected row to a second ledger and ignore order"],"answer":1,"explain":"If bad figures were already published, the next period includes a correction. Immutable events also keep facts a mutable cart would lose, such as an item added and then removed.","page":"p. 445"},
+{"section":"Immutability","q":"What is CQRS in this chapter?","options":["A rule that data must be stored in the same shape as the query","Separating the write form (the event log) from one or more read-optimized views","A window type","A broker acknowledgement mode"],"answer":1,"explain":"You can denormalize the read view because a translation keeps it up to date. Twitter timelines are the example: tweets copied into followers' inboxes.","page":"p. 446"},
+{"section":"Immutability","q":"Privacy law says a user's data must actually be gone. Why is appending a 'deleted' event not enough?","options":["Consumers ignore nulls","Copies remain in the log, storage engines, SSDs, and backups. You may need to rewrite history","Compaction already removes every copy worldwide","Events cannot represent deletion"],"answer":1,"explain":"Datomic calls a real removal excision. Fossil calls it shunning. Deletion here means making retrieval harder, not magically impossible.","page":"p. 447"},
+{"section":"Uses of streams","q":"In complex event processing, what is stored long-term?","options":["The raw events, while queries are forgotten","The pattern queries, while events flow past them","Only tumbling windows","Consumer offsets"],"answer":1,"explain":"That reverses a normal database, which stores data and treats each query as transient. A match emits a complex event.","page":"p. 449"},
+{"section":"Uses of streams","q":"Someone says stream processors are always approximate because they use HyperLogLog. What does the chapter say?","options":["That is true of every stream job","Approximation is optional. Nothing about stream processing forces inexact results","Exact counts are impossible after the first window","Only CEP can be exact"],"answer":1,"explain":"Bloom filters, HyperLogLog, and percentile sketches save memory. They are a choice, not a property of streams.","page":"p. 450"},
+{"section":"Uses of streams","q":"Why is an actor framework not automatically a stream processor?","options":["Actors cannot send messages","Actor messages are often ephemeral and one-to-one, and communication can be cyclic. Stream jobs are usually durable, multi-subscriber, and acyclic","Actors forbid concurrency","Streams cannot run on more than one machine"],"answer":1,"explain":"Actors are mainly a concurrency tool. Stream processing is mainly a data-management tool. Storm's distributed RPC is one place they meet.","page":"p. 452"},
+{"section":"Time and windows","q":"A processor is down for a minute, then drains a backlog. A chart of requests per second spikes. What was counted?","options":["Event time","Processing time. The true request rate can be flat","Event time plus a low watermark","Only stragglers older than a day"],"answer":1,"explain":"The spike is an artifact of catching up. Windowing by the timestamps inside the events would not show that spike.","page":"p. 453"},
+{"section":"Time and windows","q":"You closed the 10:37 window, then an event timestamped 10:37 arrives. What can you do?","options":["Nothing legal. Windows are immutable once opened","Ignore it and track how many you drop, or publish a corrected value","Assign it to processing time automatically","Refuse all further events on that partition"],"answer":1,"explain":"You can never be sure a window is complete. A low watermark helps, but client clocks can still produce older stragglers.","page":"pp. 454–455"},
+{"section":"Time and windows","q":"A 5-minute window that starts every minute, overlapping its neighbors, is called what?","options":["A tumbling window","A hopping window","A session window","A partition"],"answer":1,"explain":"Tumbling windows do not overlap. A hopping window can be built by summing adjacent 1-minute tumbling windows. A session window ends on inactivity, not on a clock boundary.","page":"p. 456"},
+{"section":"Time and windows","q":"A phone was offline and uploads events a day later. Which timestamp should describe the user action?","options":["Only the server receive time","The time of the interaction on the device, adjusted because that clock may be wrong","The time the stream processor restarted","The consumer offset"],"answer":1,"explain":"The chapter suggests logging event time, send time, and server receive time so you can estimate the device clock's offset.","page":"p. 455"},
+{"section":"Stream joins","q":"You put the search results inside the click event and skip a join. What do you lose?","options":["Nothing, if the session id matches","Searches where the user clicked nothing, so click-through rate is wrong","The ability to use event time","Log compaction"],"answer":1,"explain":"A stream-stream join has to keep both sides for the window. The click may also arrive before the search, or not at all.","page":"p. 457"},
+{"section":"Stream joins","q":"A stream processor enriches activity events with user profiles. Why not query the profile database remotely for each event?","options":["User ids are not join keys","It is slow and can overload the database. A local copy, kept fresh by CDC, is the alternative","Profiles cannot change","Remote reads are required for exactly-once semantics"],"answer":1,"explain":"This is a stream-table join. Unlike a batch snapshot, the local copy must track profile changes for as long as the job runs.","page":"pp. 457–458"},
+{"section":"Stream joins","q":"A home timeline is maintained from tweet events and follow events. Why does order matter?","options":["It does not. Joins are commutative across streams","Follow-then-unfollow is different from unfollow-then-follow, and there is often no order across streams","Timelines do not use state","Compaction removes follow events"],"answer":1,"explain":"All three join types keep state from one input and probe it with the other. An undefined interleaving makes a replay non-deterministic.","page":"pp. 458–459"},
+{"section":"Fault tolerance","q":"What does exactly-once mean in the batch setting the chapter recalls?","options":["Each record is physically processed once, never retried","The published output matches a fault-free run, even if tasks were actually retried","Every message is acknowledged twice","Offsets are never checkpointed"],"answer":1,"explain":"Failed task output is discarded. Streams cannot wait until the job finishes before publishing, because the stream is infinite.","page":"pp. 459–460"},
+{"section":"Fault tolerance","q":"Spark Streaming's microbatches are typically about how long, and what window does that imply?","options":["One second, and a processing-time tumbling window of that size","One hour, and a session window","One minute, aligned to event time","They have no relationship to windows"],"answer":0,"explain":"Smaller batches cost more coordination. Larger batches delay results. Bigger windows must carry state from one microbatch to the next.","page":"p. 460"},
+{"section":"Fault tolerance","q":"Flink restarts an operator from a checkpoint. An email was sent after that checkpoint. What happens to the email on retry?","options":["The framework retracts it","It can be sent again. External side effects are not discarded with the framework output","It is converted into an idempotent offset write automatically","The checkpoint includes the recipient's inbox"],"answer":1,"explain":"Microbatching and checkpointing give exactly-once only inside the framework. Database writes, outside brokers, and email escape that boundary.","page":"pp. 460–461"},
+{"section":"Fault tolerance","q":"A Kafka consumer writes a derived value to a database and may replay. How can the write be idempotent?","options":["Increment a counter on every replay","Store the triggering message offset with the value and skip an offset that was already applied","Delete the database before every replay","Use UDP so duplicates vanish"],"answer":1,"explain":"Setting a key to a fixed value is naturally idempotent. Incrementing is not. The offset trick needs ordered replay, deterministic processing, and fencing of a zombie writer.","page":"p. 461"},
+{"section":"Summary","q":"When does the summary say a log-based broker is the right tool?","options":["When you need an asynchronous RPC task queue and will never reread old messages","When a stream processor consumes inputs and produces derived state or output, and may need to replay","When messages must be deleted on acknowledgement","When order inside a partition does not matter"],"answer":1,"explain":"AMQP/JMS fits a task queue. The log assigns a partition to one consumer, keeps order, and retains messages so an offset can move backward.","page":"pp. 462–463"},
+{"section":"Summary","q":"Which join matches 'activity events query a local database that a changelog keeps up to date'?","options":["Stream-stream","Stream-table","Table-table","A tumbling self-join"],"answer":1,"explain":"Stream-stream matches two events in a time window. Table-table joins two changelogs and emits changes to a materialized view.","page":"p. 463"}
+]</script>
+<script src="assets/quiz.js" defer></script>
+</main>
+</body>
+</html>
