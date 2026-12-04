@@ -1,0 +1,1289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DDIA Ch2 Data Models</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1d1d1f; --muted:#6b6b70; --line:#d9d6cf; --card:#fff;
+          --blue:#2f6fde; --blue-soft:#e8f0fd; --orange:#e2711d; --orange-soft:#fdf0e6; --green:#1f9d6b; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+          --bg:#17171a; --fg:#ececef; --muted:#a0a0a8; --line:#3a3a40; --card:#202024;
+          --blue:#6b9cf5; --blue-soft:#1f2a40; --orange:#f39a55; --orange-soft:#3a2a1d; --green:#3fc48f; } }
+  :root[data-theme="dark"] { --bg:#17171a; --fg:#ececef; --muted:#a0a0a8; --line:#3a3a40; --card:#202024;
+          --blue:#6b9cf5; --blue-soft:#1f2a40; --orange:#f39a55; --orange-soft:#3a2a1d; --green:#3fc48f; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:17px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:860px; margin:0 auto; padding:40px 16px 80px; }
+  header .src { color:var(--muted); font-size:15px; }
+  h1 { font-size:30px; line-height:1.25; margin:0 0 6px; }
+  h2 { font-size:22px; margin:44px 0 10px; padding-top:12px; border-top:1px solid var(--line); }
+  h3 { font-size:18px; margin:26px 0 6px; }
+  .tldr { background:var(--blue-soft); border-radius:10px; padding:14px 18px; margin:20px 0; }
+  .tldr ul { margin:6px 0 0; }
+  nav.toc { font-size:15px; color:var(--muted); margin:10px 0 0; }
+  nav.toc a { color:var(--blue); text-decoration:none; }
+  ul, ol { padding-left:20px; } li { margin:6px 0; }
+  a { color:var(--blue); }
+  .pg { color:var(--blue); font-size:14px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .trap { background:var(--orange-soft); border-left:4px solid var(--orange); padding:10px 14px; border-radius:6px; margin:12px 0; }
+  .note { color:var(--muted); font-size:15px; }
+  .flow { font-family:ui-monospace,Menlo,monospace; font-size:15px; }
+  code { font-family:ui-monospace,Menlo,monospace; font-size:15px; }
+  .tbl { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:15px; margin:12px 0; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  tr.hl td { background:var(--blue-soft); }
+  dl.terms dt { font-weight:600; } dl.terms dd { margin:0 0 8px; color:var(--muted); }
+  figure { margin:22px 0; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  figure svg { width:100%; height:auto; display:block; }
+  figcaption { color:var(--muted); font-size:14px; margin-top:8px; }
+  details { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px 14px; margin:8px 0; }
+  summary { cursor:pointer; font-weight:600; }
+  /* diagram parts */
+  .box { fill:var(--card); stroke:var(--line); stroke-width:2; }
+  .box.b { stroke:var(--blue); } .box.g { stroke:var(--green); } .box.o { stroke:var(--orange); }
+  .lbl { fill:var(--fg); font:600 15px system-ui,sans-serif; text-anchor:middle; }
+  .sub { fill:var(--muted); font:13px ui-monospace,Menlo,monospace; text-anchor:middle; }
+  .sub.o { fill:var(--orange); } .sub.b { fill:var(--blue); } .sub.g { fill:var(--green); }
+  .ttl { fill:var(--fg); font:700 16px system-ui,sans-serif; text-anchor:middle; letter-spacing:.04em; }
+  .w { stroke:var(--muted); stroke-width:2; fill:none; }
+  .w.b { stroke:var(--blue); } .w.o { stroke:var(--orange); } .w.g { stroke:var(--green); }
+  .life { stroke:var(--line); stroke-width:2; stroke-dasharray:4 5; fill:none; }
+  .life.o { stroke:var(--orange); stroke-dasharray:none; stroke-width:4; opacity:.6; }
+  .pulse { fill:var(--blue); filter:drop-shadow(0 0 6px var(--blue)); }
+  @media (prefers-reduced-motion: reduce) { .pulse { display:none; } }
+</style>
+<link rel="stylesheet" href="assets/quiz.css">
+</head>
+<body>
+<main>
+<header>
+  <div class="note"><a href="./">← All chapters</a></div>
+  <h1>Chapter 2 — Data Models and Query Languages</h1>
+  <div class="src">Notes on <em>Designing Data-Intensive Applications</em>, Martin Kleppmann (O’Reilly, 2017) · Chapter 2, pp. 25–63 (references pp. 63–66). Page refs are the printed page numbers in your PDF.</div>
+  <nav class="toc">
+    <a href="#s1">1 Layers</a> · <a href="#s2">2 Relational vs document</a> · <a href="#s3">3 One-to-many</a> ·
+    <a href="#s4">4 Many-to-one/many</a> · <a href="#s5">5 Repeating history?</a> · <a href="#s6">6 Rel vs doc today</a> ·
+    <a href="#s7">7 Declarative queries</a> · <a href="#s8">8 MapReduce</a> · <a href="#s9">9 Property graphs</a> ·
+    <a href="#s10">10 Graphs in SQL</a> · <a href="#s11">11 Triples &amp; SPARQL</a> · <a href="#s12">12 Datalog</a> ·
+    <a href="#s13">13 Summary</a> · <a href="#s14">14 Terms</a> · <a href="#s15">15 Self-check</a> · <a href="#quiz">Quiz</a>
+  </nav>
+</header>
+
+<div class="tldr"><strong>TL;DR</strong>
+  <ul>
+    <li>A data model shapes both how software is written and how we think about the problem. Pick one that fits the application. <span class="pg">pp. 25–26</span></li>
+    <li><strong>Document</strong> models suit self-contained trees of one-to-many data with few cross-links. <strong>Graph</strong> models suit data where anything can relate to anything. <strong>Relational</strong> sits in between and handles joins and many-to-many well. <span class="pg">pp. 38–39, 62</span></li>
+    <li>The real dividing line is <em>many-to-many relationships</em>. The same debate happened in the 1970s (hierarchical IMS vs network CODASYL vs relational), and it explains today’s trade-offs. <span class="pg">pp. 35–38</span></li>
+    <li>Declarative query languages (SQL, CSS, Cypher, SPARQL, Datalog) beat imperative APIs: they are concise, let the engine optimize and parallelize, and survive internal changes. <span class="pg">pp. 42–45</span></li>
+    <li>“Schemaless” really means <em>schema-on-read</em>. Relational and document databases are converging, and a hybrid is a good direction. <span class="pg">pp. 39, 41</span></li>
+  </ul>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s1">1. Data models as layers</h2>
+<ul>
+  <li><strong>Why models matter most:</strong> they affect how the code is written <em>and</em> how we think about the problem being solved. <span class="pg">p. 25</span></li>
+  <li><strong>Layering:</strong> each layer is represented in terms of the layer below it. <span class="pg">p. 25</span></li>
+</ul>
+<p class="flow">real world → app objects / data structures + APIs → general-purpose model (JSON/XML docs, tables, graph) → bytes in memory / disk / network → electrical currents, light, magnetic fields <span class="pg">p. 25</span></p>
+<ul>
+  <li><strong>Each layer hides complexity:</strong> a clean model at each level lets different groups (database vendor engineers, app developers) work together. <span class="pg">p. 26</span></li>
+  <li><strong>Every model embeds assumptions:</strong> some uses are easy or fast, others awkward, slow or unsupported. Mastering even one model takes a lot of effort. <span class="pg">p. 26</span></li>
+  <li><strong>Chapter scope:</strong> general-purpose models for storage and querying (layer 2): relational, document, graph, plus their query languages. How they are implemented (layer 3) is Ch. 3. <span class="pg">p. 26</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s2">2. Relational model vs document model: background</h2>
+<ul>
+  <li><strong>Relational model (Codd, 1970):</strong> data lives in <em>relations</em> (SQL tables), each an unordered collection of <em>tuples</em> (rows). <span class="pg">p. 26</span></li>
+  <li><strong>Doubted, then dominant:</strong> people questioned whether it could be efficient, but by the mid-1980s RDBMSs and SQL were the default for structured data, a reign of about 25–30 years. <span class="pg">p. 26</span></li>
+  <li><strong>Roots in business data processing:</strong> 1960s–70s mainframes doing transaction processing (sales, bank transactions, airline reservations, warehouse stock) and batch processing (invoicing, payroll, reporting). <span class="pg">p. 26</span></li>
+  <li><strong>Goal of hiding internals:</strong> older databases made developers think hard about internal data representation. The relational model put that behind a cleaner interface. <span class="pg">p. 27</span></li>
+  <li><strong>Competitors came and went:</strong> network and hierarchical models (1970s–early 80s), object databases (late 80s–early 90s), XML databases (early 2000s, niche). Each had hype that didn’t last. <span class="pg">p. 27</span></li>
+  <li><strong>Relational generalized well:</strong> far beyond business data, to publishing, social networks, e-commerce, games, SaaS and more on today’s web. <span class="pg">p. 27</span></li>
+</ul>
+
+<h3>The birth of NoSQL</h3>
+<ul>
+  <li><strong>Name without a technology:</strong> “NoSQL” started as a catchy Twitter hashtag for a 2009 meetup on open-source, distributed, non-relational databases. It was later re-read as <em>Not Only SQL</em>. <span class="pg">p. 27</span></li>
+  <li><strong>Driver 1, scalability:</strong> very large datasets or very high write throughput beyond what relational databases easily achieve. <span class="pg">p. 27</span></li>
+  <li><strong>Driver 2, open source:</strong> a widespread preference for free and open-source software over commercial products. <span class="pg">p. 27</span></li>
+  <li><strong>Driver 3, specialized queries:</strong> operations the relational model supports poorly. <span class="pg">p. 27</span></li>
+  <li><strong>Driver 4, schema frustration:</strong> relational schemas feel restrictive; people want a more dynamic, expressive model. <span class="pg">p. 27</span></li>
+  <li><strong>Polyglot persistence:</strong> relational databases will likely keep being used alongside many non-relational stores, each chosen for its use case. <span class="pg">p. 27</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s3">3. The object-relational mismatch and one-to-many data</h2>
+<ul>
+  <li><strong>Impedance mismatch:</strong> object-oriented app code and tables/rows/columns don’t line up, so an awkward translation layer is needed. The term comes from electronics, where mismatched circuit impedances cause signal reflections. <span class="pg">p. 28</span></li>
+  <li><strong>ORMs help, partly:</strong> ActiveRecord and Hibernate cut boilerplate but can’t fully hide the difference between the models. <span class="pg">p. 28</span></li>
+  <li><strong>The résumé example:</strong> a LinkedIn profile (Bill Gates, <code>user_id</code> 251). <code>first_name</code> and <code>last_name</code> appear once, so they are columns on <code>users</code>. Positions, education and contact info are <em>one-to-many</em>. <span class="pg">p. 28</span></li>
+</ul>
+<div class="tbl"><table>
+  <tr><th>Option for one-to-many</th><th>How</th><th>Catch</th></tr>
+  <tr><td>Separate tables (classic SQL, pre-SQL:1999) <span class="pg">p. 28</span></td><td><code>positions</code>, <code>education</code>, <code>contact_info</code> each have a foreign key to <code>users</code></td><td>Fetching a profile takes several queries or a messy multi-way join</td></tr>
+  <tr><td>Structured / XML / JSON types in a row <span class="pg">p. 28</span></td><td>Later SQL standards: multi-valued data inside one row, queryable and indexable (Oracle, DB2, SQL Server, PostgreSQL; PostgreSQL also JSON and arrays)</td><td>Support varies by vendor</td></tr>
+  <tr><td>JSON/XML text column <span class="pg">p. 28</span></td><td>Encode the nested parts as text; the app interprets them</td><td>The database usually can’t query values inside it</td></tr>
+  <tr class="hl"><td>Document (JSON) ★ <span class="pg">pp. 28–29</span></td><td>Whole résumé as one JSON document (MongoDB, RethinkDB, CouchDB, Espresso)</td><td>Fits because a résumé is mostly self-contained</td></tr>
+</table></div>
+
+<figure>
+  <!-- canvas 800x300. Left: users x140..280 y50..100 (cx210). children y200..250: positions x20..140 (cx80),
+       education x150..270 (cx210), contact_info x280..400 (cx340). bus: M80 200 V150 H340 V200 ; arrow M210 200 V102.
+       FK label (120,138) spans 46..194. divider x430 y40..290. Right doc x470..780 y50..250 (cx625), rows y115/145/175/205.
+       titles y28; bottom notes y282. -->
+  <svg viewBox="0 0 800 300" role="img" aria-label="Relational résumé in four tables versus one JSON document">
+    <defs><marker id="c2a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <text class="ttl" x="210" y="28">RELATIONAL: 4 TABLES</text>
+    <text class="ttl" x="625" y="28">DOCUMENT: 1 JSON TREE</text>
+    <rect class="box" x="140" y="50" width="140" height="50" rx="8"/>
+    <text class="lbl" x="210" y="72">users</text><text class="sub" x="210" y="90">user_id 251</text>
+    <rect class="box" x="20" y="200" width="120" height="50" rx="8"/>
+    <text class="lbl" x="80" y="222">positions</text><text class="sub" x="80" y="240">job_title, org</text>
+    <rect class="box" x="150" y="200" width="120" height="50" rx="8"/>
+    <text class="lbl" x="210" y="222">education</text><text class="sub" x="210" y="240">school, years</text>
+    <rect class="box" x="280" y="200" width="120" height="50" rx="8"/>
+    <text class="lbl" x="340" y="222">contact_info</text><text class="sub" x="340" y="240">type, url</text>
+    <path class="w" d="M80 200 V150 H340 V200"/>
+    <path class="w" d="M210 200 V102" marker-end="url(#c2a1)"/>
+    <text class="sub" x="120" y="138">foreign key user_id</text>
+    <text class="sub o" x="210" y="282">fetch = several queries or a join</text>
+    <path class="life" d="M430 40 V290"/>
+    <rect class="box b" x="470" y="50" width="310" height="200" rx="8"/>
+    <text class="lbl" x="625" y="80">user 251 (one document)</text>
+    <text class="sub" x="625" y="115">first_name, last_name, summary</text>
+    <text class="sub" x="625" y="145">positions: [job 1, job 2]</text>
+    <text class="sub" x="625" y="175">education: [edu 1, edu 2]</text>
+    <text class="sub" x="625" y="205">contact_info: {blog, twitter}</text>
+    <text class="sub b" x="625" y="282">fetch = 1 query (locality)</text>
+  </svg>
+  <figcaption>Figure 1: The same profile shredded into a parent table plus three child tables, versus one JSON tree. Notice that the document makes the one-to-many tree explicit and needs one read (after book Fig. 2-1, Example 2-1 and Fig. 2-2).</figcaption>
+</figure>
+<ul>
+  <li><strong>Some feel JSON reduces mismatch:</strong> but JSON has its own encoding problems (Ch. 4), and its lack of schema is a mixed blessing (see §6). <span class="pg">p. 29</span></li>
+  <li><strong>Locality:</strong> in the document, everything relevant is in one place, so one query suffices. <span class="pg">p. 29</span></li>
+  <li><strong>Tree structure:</strong> one-to-many relationships from the profile imply a tree, and JSON makes that tree explicit. <span class="pg">pp. 29, 31</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s4">4. Many-to-one and many-to-many relationships</h2>
+<ul>
+  <li><strong>The question:</strong> why does the JSON store <code>region_id</code> “us:91” and <code>industry_id</code> 131 rather than the strings “Greater Seattle Area” and “Philanthropy”? <span class="pg">p. 31</span></li>
+  <li><strong>Standardized lists win:</strong> letting users pick from a drop-down or autocompleter gives several benefits. <span class="pg">p. 31</span>
+    <ul>
+      <li><strong>Consistent spelling and style</strong> across profiles. <span class="pg">p. 31</span></li>
+      <li><strong>No ambiguity</strong> between cities that share a name. <span class="pg">p. 31</span></li>
+      <li><strong>Easy updates:</strong> the name is stored once, so a renamed city changes everywhere. <span class="pg">p. 31</span></li>
+      <li><strong>Localization:</strong> lists can be translated into the viewer’s language. <span class="pg">p. 31</span></li>
+      <li><strong>Better search:</strong> the list can encode that Seattle is in Washington, so a search for philanthropists in Washington finds the profile. <span class="pg">pp. 31–32</span></li>
+    </ul>
+  </li>
+  <li><strong>It’s about duplication:</strong> with an ID, the human-meaningful text lives in one place; with raw text, it is copied into every record. <span class="pg">p. 32</span></li>
+  <li><strong>IDs never need to change:</strong> they mean nothing to humans. Duplicated human-meaningful data means updating every copy, which costs writes and risks inconsistency. Removing that duplication is the core idea of <em>normalization</em>. <span class="pg">p. 32</span></li>
+  <li><strong>Normal forms rule of thumb:</strong> if you duplicate values that could live in one place, the schema isn’t normalized. The finer distinctions matter little in practice. <span class="pg">p. 32</span></li>
+  <li><strong>Normalization needs many-to-one:</strong> many people per region or industry. That fits relational (joins are easy) but not documents, where join support is often weak. <span class="pg">p. 32</span></li>
+  <li><strong>Join support at the time of writing:</strong> RethinkDB yes, MongoDB no, CouchDB only in pre-declared views. <span class="pg">p. 32</span></li>
+  <li><strong>Emulated joins:</strong> without database joins, the app makes multiple queries. Small, slow-changing lists like regions can sit in app memory, but the join work still moves into app code. <span class="pg">p. 32</span></li>
+</ul>
+<p class="note">Note: the author defers the normalization vs denormalization debate to Part III (caching, denormalization, derived data). <span class="pg">p. 32</span></p>
+
+<h3>Data grows more interconnected</h3>
+<ul>
+  <li><strong>Organizations and schools as entities:</strong> instead of plain strings, link each to an entity with its own page, logo and news feed. <span class="pg">pp. 33–34</span></li>
+  <li><strong>Recommendations:</strong> one user recommends another. The recommendation shows the author’s name and photo, so it must <em>reference</em> the author’s profile in order to show the author’s current photo. <span class="pg">p. 33</span></li>
+  <li><strong>Result:</strong> many-to-many relationships. Data inside each résumé can still be one document, but references to organizations, schools and users need joins. <span class="pg">p. 33</span></li>
+</ul>
+
+<figure>
+  <!-- canvas 800x290. user 251 x20..220 y40..200 (cx120); user 467 x580..780 y40..200 (cx680).
+       Org x300..500 y40..100 (cx400, cy70); School x300..500 y140..200 (cy170).
+       edges: M220 70 H298 ; M580 70 H502 ; M220 170 H298 ; M580 170 H502 (labels at x259 / x541, y-8).
+       rec: M120 200 V250 H680 V202, label (400,242). -->
+  <svg viewBox="0 0 800 280" role="img" aria-label="Two résumés referencing shared organization and school entities">
+    <defs><marker id="c2a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <rect class="box" x="20" y="40" width="200" height="160" rx="8"/>
+    <text class="lbl" x="120" y="70">user 251</text>
+    <text class="sub" x="120" y="100">job 1 · job 2</text>
+    <text class="sub" x="120" y="125">edu 1 · edu 2</text>
+    <text class="sub" x="120" y="150">rec 1</text>
+    <text class="sub" x="120" y="180">(one document)</text>
+    <rect class="box" x="580" y="40" width="200" height="160" rx="8"/>
+    <text class="lbl" x="680" y="70">user 467</text>
+    <text class="sub" x="680" y="100">job 1 · job 2</text>
+    <text class="sub" x="680" y="125">edu 1 · edu 2</text>
+    <text class="sub" x="680" y="180">(one document)</text>
+    <rect class="box g" x="300" y="40" width="200" height="60" rx="8"/>
+    <text class="lbl" x="400" y="66">Organization</text><text class="sub g" x="400" y="86">own page, logo</text>
+    <rect class="box g" x="300" y="140" width="200" height="60" rx="8"/>
+    <text class="lbl" x="400" y="166">School</text><text class="sub g" x="400" y="186">own page</text>
+    <path class="w" d="M220 70 H298" marker-end="url(#c2a2)"/><text class="sub" x="259" y="62">job</text>
+    <path class="w" d="M580 70 H502" marker-end="url(#c2a2)"/><text class="sub" x="541" y="62">job</text>
+    <path class="w" d="M220 170 H298" marker-end="url(#c2a2)"/><text class="sub" x="259" y="162">edu</text>
+    <path class="w" d="M580 170 H502" marker-end="url(#c2a2)"/><text class="sub" x="541" y="162">edu</text>
+    <path class="w o" d="M120 200 V250 H680 V202" marker-end="url(#c2a2)"/>
+    <text class="sub o" x="400" y="242">rec 1: author = user 467</text>
+  </svg>
+  <figcaption>Figure 2: Each résumé is still a self-contained tree, but the green entities are shared by many résumés, and a recommendation points at another user. Every arrow is a reference that needs a join (or follow-up query) to resolve (after book Fig. 2-4).</figcaption>
+</figure>
+
+<!-- ============================================================ -->
+<h2 id="s5">5. Are document databases repeating history?</h2>
+<ul>
+  <li><strong>An old debate:</strong> NoSQL reopened how to represent many-to-many relationships, but the argument goes back to the earliest computerized databases. <span class="pg">p. 35</span></li>
+  <li><strong>IBM IMS:</strong> the most popular 1970s business database, built for stock-keeping in the Apollo program, first sold in 1968, and still maintained on IBM mainframes. <span class="pg">p. 35</span></li>
+  <li><strong>Hierarchical model:</strong> all data is a tree of records nested in records, strikingly like JSON documents. <span class="pg">p. 35</span></li>
+  <li><strong>Same strengths, same problems:</strong> great for one-to-many, hard for many-to-many, no joins. Developers had to denormalize or resolve references by hand, just like document-database users today. <span class="pg">pp. 35–36</span></li>
+  <li><strong>Two proposed fixes:</strong> the relational model (became SQL and won) and the network model (popular, then faded). Their “great debate” filled much of the 1970s. <span class="pg">p. 36</span></li>
+</ul>
+
+<h3>The network model (CODASYL)</h3>
+<ul>
+  <li><strong>Standardized by CODASYL:</strong> implemented by several vendors, hence “the CODASYL model”. <span class="pg">p. 36</span></li>
+  <li><strong>Generalizes the hierarchy:</strong> a record may have <em>multiple parents</em>. For example, every user in the Greater Seattle Area links to one region record, so many-to-one and many-to-many can be modeled. <span class="pg">p. 36</span></li>
+  <li><strong>Links are pointers:</strong> not foreign keys, but pointer-like links stored on disk. <span class="pg">p. 36</span></li>
+  <li><strong>Access path:</strong> the only way to reach a record was to follow a chain of links from a root record, like walking a linked list. <span class="pg">p. 36</span></li>
+  <li><strong>Cursor-based queries:</strong> code moved a cursor through lists and followed paths. With many paths to the same record, programmers had to keep them all in their heads. Even committee members compared it to navigating an n-dimensional space. <span class="pg">p. 36</span></li>
+  <li><strong>Efficient but rigid:</strong> hand-picked access paths used 1970s hardware (slow-seeking tape drives) well, but query and update code became complicated and inflexible. <span class="pg">pp. 36–37</span></li>
+</ul>
+<div class="trap"><strong>The missing-path trap:</strong> in both hierarchical and network models, if no access path led to the data you wanted, you were stuck. Changing paths meant rewriting a lot of hand-written query code, so the data model was hard to change. <span class="pg">pp. 36–37</span></div>
+
+<h3>The relational model</h3>
+<ul>
+  <li><strong>Data in the open:</strong> a relation is just a collection of tuples. No nested structures or access paths. Read any rows matching any condition, look up by key columns, insert into any table. <span class="pg">p. 37</span></li>
+  <li><strong>Optimizer picks the access path:</strong> it decides execution order and indexes automatically, so developers rarely think about it. <span class="pg">p. 37</span></li>
+  <li><strong>New index, same queries:</strong> declare an index and queries use it without being changed, which made adding features much easier. <span class="pg">p. 37</span></li>
+  <li><strong>Build the optimizer once:</strong> optimizers are complex and took years of research, but every application on the database benefits. Hand-coding one query’s path is easier short-term; the general solution wins long-term. <span class="pg">p. 37</span></li>
+  <li><strong>Foreign keys vs CODASYL links:</strong> foreign-key constraints are optional in the relational model. Relational joins happen at query time; in CODASYL the join was effectively done at insert time. <span class="pg">p. 37</span></li>
+</ul>
+
+<figure>
+  <!-- canvas 800x270. titles y24. LEFT: App code x110..290 y40..90 (cx200). path M110 65 H70 V148.
+       chain y150..200: Root x20..120 (cx70), Record x150..250 (cx200), Record x280..380 (cx330). arrows M120 175 H148, M250 175 H278.
+       notes y232, y252 at x200. divider x410 y30..260.
+       RIGHT: App code x510..690 y40..90 (cx600); Optimizer x510..690 y120..170; arrow M600 90 V118.
+       Table x430..570 y200..250 (cx500); Index x620..780 y200..250 (cx700). arrows M540 170 V198, M680 170 V198. -->
+  <svg viewBox="0 0 800 270" role="img" aria-label="Hand-followed access paths versus a query optimizer">
+    <defs><marker id="c2a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <text class="ttl" x="200" y="24">CODASYL: ACCESS PATHS</text>
+    <text class="ttl" x="605" y="24">RELATIONAL: OPTIMIZER</text>
+    <rect class="box" x="110" y="40" width="180" height="50" rx="8"/>
+    <text class="lbl" x="200" y="62">App code</text><text class="sub" x="200" y="80">navigates by hand</text>
+    <rect class="box o" x="20" y="150" width="100" height="50" rx="8"/><text class="lbl" x="70" y="180">Root</text>
+    <rect class="box o" x="150" y="150" width="100" height="50" rx="8"/><text class="lbl" x="200" y="180">Record</text>
+    <rect class="box o" x="280" y="150" width="100" height="50" rx="8"/><text class="lbl" x="330" y="180">Record</text>
+    <path class="w o" d="M110 65 H70 V148" marker-end="url(#c2a3)"/>
+    <path class="w o" d="M120 175 H148" marker-end="url(#c2a3)"/>
+    <path class="w o" d="M250 175 H278" marker-end="url(#c2a3)"/>
+    <text class="sub o" x="200" y="232">cursor follows pointer chains</text>
+    <text class="sub o" x="200" y="252">new query = new path, rewrite code</text>
+    <path class="life" d="M410 30 V260"/>
+    <rect class="box" x="510" y="40" width="180" height="50" rx="8"/>
+    <text class="lbl" x="600" y="62">App code</text><text class="sub" x="600" y="80">declares WHAT (SQL)</text>
+    <rect class="box b" x="510" y="120" width="180" height="50" rx="8"/>
+    <text class="lbl" x="600" y="142">Query optimizer</text><text class="sub b" x="600" y="160">chooses HOW</text>
+    <rect class="box" x="430" y="200" width="140" height="50" rx="8"/>
+    <text class="lbl" x="500" y="222">Table</text><text class="sub" x="500" y="240">rows in the open</text>
+    <rect class="box b" x="620" y="200" width="160" height="50" rx="8"/>
+    <text class="lbl" x="700" y="222">New index</text><text class="sub b" x="700" y="240">used automatically</text>
+    <path class="w" d="M600 90 V118" marker-end="url(#c2a3)"/>
+    <path class="w b" d="M540 170 V198" marker-end="url(#c2a3)"/>
+    <path class="w b" d="M680 170 V198" marker-end="url(#c2a3)"/>
+  </svg>
+  <figcaption>Figure 3: In CODASYL the programmer is the optimizer, walking pointer chains from a root. In the relational model the application states what it wants, and the optimizer picks tables and indexes, including ones added later (synthesized from pp. 36–37; no book figure).</figcaption>
+</figure>
+
+<h3>Comparison to document databases</h3>
+<ul>
+  <li><strong>Like hierarchical in one way:</strong> documents nest one-to-many records (positions, education, contact info) inside the parent instead of in separate tables. <span class="pg">p. 37</span></li>
+  <li><strong>Like relational for many-to-one / many-to-many:</strong> the related item is referenced by a unique ID (a <em>foreign key</em> in relational, a <em>document reference</em> in document databases) and resolved at read time via a join or follow-up queries. <span class="pg">pp. 37–38</span></li>
+  <li><strong>Not CODASYL:</strong> so far document databases have not gone down the CODASYL path. <span class="pg">p. 38</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s6">6. Relational vs document databases today</h2>
+<ul>
+  <li><strong>Scope:</strong> fault tolerance (Ch. 5) and concurrency (Ch. 7) also differ; this chapter compares only the data model. <span class="pg">p. 38</span></li>
+  <li><strong>For documents:</strong> closer to app data structures for some apps, schema flexibility, and better performance from locality. <span class="pg">p. 38</span></li>
+  <li><strong>For relational:</strong> better support for joins and for many-to-one and many-to-many relationships. <span class="pg">p. 38</span></li>
+</ul>
+
+<h3>Which data model leads to simpler application code?</h3>
+<ul>
+  <li><strong>Document-like data → document model:</strong> a tree of one-to-many relationships usually loaded all at once. <em>Shredding</em> it into many tables makes schemas cumbersome and code complicated. <span class="pg">p. 38</span></li>
+  <li><strong>Can’t point into a document:</strong> you must say something like “the second position of user 251”, much like a hierarchical access path. Fine if nesting is shallow. <span class="pg">p. 38</span></li>
+  <li><strong>Weak joins may not matter:</strong> an analytics app logging which events happened when may never need many-to-many. <span class="pg">p. 38</span></li>
+  <li><strong>With many-to-many, documents lose appeal:</strong> denormalizing means app code must keep copies consistent; app-side joins move complexity into the app and are usually slower than in-database joins. <span class="pg">p. 38</span></li>
+  <li><strong>It depends on the relationships:</strong> for highly interconnected data, documents are very awkward, relational is acceptable, graphs are most natural. <span class="pg">p. 39</span></li>
+</ul>
+<div class="tbl"><table>
+  <tr><th>Shape of the data</th><th>Document</th><th>Relational</th><th>Graph</th></tr>
+  <tr><td>Self-contained trees, one-to-many, few links</td><td>Natural</td><td>Shredding is cumbersome</td><td>Overkill</td></tr>
+  <tr><td>Some many-to-one / many-to-many</td><td>Denormalize or join in app</td><td>Natural (joins)</td><td>Works</td></tr>
+  <tr><td>Highly interconnected</td><td>Very awkward</td><td>Acceptable</td><td>Most natural</td></tr>
+</table></div>
+<p class="note">Source: <span class="pg">pp. 38–39</span>. Note: the “Overkill” and “Works” cells are my reading; the book only ranks the three models for highly interconnected data.</p>
+
+<h3>Schema flexibility in the document model</h3>
+<ul>
+  <li><strong>No enforced schema:</strong> most document databases and relational JSON support don’t enforce one (relational XML often has optional validation). Readers get no guarantee about which fields exist. <span class="pg">p. 39</span></li>
+  <li><strong>“Schemaless” is misleading:</strong> reading code assumes some structure, so there is an implicit schema the database doesn’t enforce. <span class="pg">p. 39</span></li>
+  <li><strong>Schema-on-read vs schema-on-write:</strong> structure interpreted at read time, versus an explicit schema the database checks on every write (traditional relational). <span class="pg">p. 39</span></li>
+  <li><strong>Typing analogy:</strong> schema-on-read is like dynamic (run-time) type checking; schema-on-write is like static (compile-time) checking. Neither is simply right. <span class="pg">p. 39</span></li>
+</ul>
+<p><strong>Example, splitting a full name into first and last:</strong> <span class="pg">p. 39</span></p>
+<pre style="overflow-x:auto"><code>// schema-on-read: handle old documents in app code
+if (u &amp;&amp; u.name &amp;&amp; !u.first_name) u.first_name = u.name.split(" ")[0];
+
+-- schema-on-write: migrate
+ALTER TABLE users ADD COLUMN first_name text;
+UPDATE users SET first_name = split_part(name, ' ', 1);  -- PostgreSQL</code></pre>
+<ul>
+  <li><strong>ALTER TABLE is usually fast:</strong> most relational databases run it in milliseconds. <span class="pg">p. 40</span></li>
+  <li><strong>UPDATE on a big table is slow everywhere:</strong> every row is rewritten. Alternative: leave <code>first_name</code> NULL and fill it in at read time, like a document database. <span class="pg">p. 40</span></li>
+  <li><strong>Schema-on-read helps with heterogeneous data:</strong> many object types that don’t each merit a table, or structure dictated by external systems that can change any time. <span class="pg">p. 40</span></li>
+  <li><strong>Schemas help with uniform data:</strong> when all records should share a structure, a schema documents and enforces it. More in Ch. 4. <span class="pg">p. 40</span></li>
+</ul>
+<div class="trap"><strong>The MySQL ALTER TABLE trap:</strong> MySQL copies the whole table on <code>ALTER TABLE</code>, which can mean minutes or hours of downtime for a large table. Tools exist to work around this. <span class="pg">p. 40</span></div>
+
+<h3>Data locality for queries</h3>
+<ul>
+  <li><strong>One continuous string:</strong> a document is stored encoded as JSON, XML or a binary form (MongoDB’s BSON). Rendering a whole document needs no multi-table index lookups and fewer disk seeks. <span class="pg">p. 40</span></li>
+  <li><strong>Only if you need most of it:</strong> the database usually loads the whole document even to read a small part. <span class="pg">p. 40</span></li>
+  <li><strong>Locality elsewhere:</strong> Google Spanner can interleave child rows inside a parent table, Oracle has multi-table index cluster tables, and Bigtable’s column families (Cassandra, HBase) also manage locality. More in Ch. 3. <span class="pg">p. 41</span></li>
+</ul>
+<div class="trap"><strong>The big-document trap:</strong> updates usually rewrite the whole document; only size-preserving changes can happen in place. Keep documents small and avoid writes that grow them. These limits significantly narrow where document databases are useful. <span class="pg">pp. 40–41</span></div>
+
+<h3>Convergence of document and relational databases</h3>
+<ul>
+  <li><strong>Relational adds documents:</strong> most relational systems (not MySQL) have supported XML since the mid-2000s, with in-place edits, indexing and querying. PostgreSQL 9.3+ and DB2 10.5+ have similar JSON support. <span class="pg">p. 41</span></li>
+  <li><strong>Documents add joins:</strong> RethinkDB has relational-like joins; some MongoDB drivers resolve references automatically, a client-side join that is likely slower (extra round-trips, less optimized). <span class="pg">p. 41</span></li>
+  <li><strong>Hybrid is good:</strong> the models complement each other, and a database that handles document-like data <em>and</em> relational queries lets apps mix features. <span class="pg">p. 41</span></li>
+  <li><strong>Codd saw it coming:</strong> his original model allowed <em>nonsimple domains</em>, nested relations as values, much like JSON support added to SQL over 30 years later. <span class="pg">p. 41</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s7">7. Query languages for data: declarative vs imperative</h2>
+<ul>
+  <li><strong>SQL is declarative:</strong> IMS and CODASYL were queried with imperative code (typically COBOL iterating one record at a time). <span class="pg">pp. 42, 45</span></li>
+  <li><strong>The sharks example:</strong> an imperative loop pushes each animal whose family is “Sharks” into a list. Relational algebra writes it as a selection σ over <code>animals</code>, and SQL follows closely. <span class="pg">p. 42</span></li>
+</ul>
+<pre style="overflow-x:auto"><code>SELECT * FROM animals WHERE family = 'Sharks';</code></pre>
+<ul>
+  <li><strong>Imperative:</strong> tells the computer which operations to run in which order: step through lines, test conditions, update variables, loop. <span class="pg">p. 42</span></li>
+  <li><strong>Declarative:</strong> states the pattern of the result (conditions, sorting, grouping, aggregation), not how to get it. The optimizer chooses indexes, join methods and order. <span class="pg">p. 42</span></li>
+  <li><strong>Benefit 1, concise:</strong> usually shorter and easier than an imperative API. <span class="pg">p. 42</span></li>
+  <li><strong>Benefit 2, hides the engine:</strong> the database can improve performance without changes to queries. <span class="pg">p. 42</span></li>
+  <li><strong>Benefit 3, freedom to reorganize:</strong> SQL promises no ordering, so the database can move records (for example, to reclaim disk space). Imperative code might depend on order, so the database can never be sure. Being more limited gives more room to optimize. <span class="pg">p. 43</span></li>
+  <li><strong>Benefit 4, parallelism:</strong> CPUs get faster by adding cores, not clock speed. Imperative code fixes an order and is hard to parallelize; declarative code specifies only the result, so the engine may run it in parallel. <span class="pg">p. 43</span></li>
+</ul>
+
+<h3>Declarative queries on the web</h3>
+<ul>
+  <li><strong>Setup:</strong> an ocean-animals site; the Sharks nav item has class <code>selected</code>, and its title should get a blue background. <span class="pg">pp. 43–44</span></li>
+  <li><strong>CSS:</strong> the selector <code>li.selected &gt; p</code> declares the pattern: <code>&lt;p&gt;</code> elements whose direct parent is an <code>li</code> with class <code>selected</code>. Sharks matches; Whales doesn’t. <span class="pg">p. 44</span></li>
+  <li><strong>XSL/XPath:</strong> <code>li[@class='selected']/p</code> expresses the same pattern; both are declarative styling languages. <span class="pg">p. 44</span></li>
+  <li><strong>Imperative DOM version:</strong> nested loops over <code>li</code> elements and their children that set a style attribute. Longer, harder to read, and buggy. <span class="pg">p. 44</span></li>
+</ul>
+<div class="trap"><strong>The stale-highlight trap:</strong> if the <code>selected</code> class is removed, the imperative code never removes the blue, even if re-run, until a reload. CSS notices the rule no longer applies and removes it at once. Using a faster new API (<code>getElementsByClassName</code>, <code>document.evaluate</code>) also means rewriting the imperative code, while browsers can speed up CSS/XPath without breaking anything. <span class="pg">p. 45</span></div>
+
+<!-- ============================================================ -->
+<h2 id="s8">8. MapReduce querying</h2>
+<ul>
+  <li><strong>What it is:</strong> a model for bulk processing across many machines, popularized by Google. MongoDB and CouchDB offer a limited form for read-only queries across many documents. Full treatment in Ch. 10. <span class="pg">p. 45</span></li>
+  <li><strong>In between:</strong> neither declarative nor fully imperative. Query logic lives in code snippets the framework calls repeatedly, based on functional <em>map</em> (collect) and <em>reduce</em> (fold, inject). <span class="pg">p. 45</span></li>
+  <li><strong>The example:</strong> a marine biologist logs ocean sightings and wants the number of sharks seen per month. In PostgreSQL this is a filter, a <code>GROUP BY date_trunc('month', …)</code> and a <code>sum</code>. <span class="pg">pp. 45–46</span></li>
+  <li><strong>MongoDB version:</strong> a declarative filter <code>{family: "Sharks"}</code> (a MongoDB extension), a <code>map</code> that emits a “year-month” key and the animal count, and a <code>reduce</code> that sums values per key, with output written to a collection. <span class="pg">p. 46</span></li>
+</ul>
+
+<figure>
+  <!-- canvas 800x260. filter note (235,25). Doc1 x20..170 y40..100; Doc2 y150..210. map M170 70 H248 / M170 180 H248, labels (209,62)/(209,172).
+       Emit boxes x250..450 y40..100 / y150..210 (cx350). group paths: p-mr M450 70 H490 V115 H528 ; M450 180 H490 V135 H528.
+       label "group by key" (500,52) spans 453..547. Reduce x530..780 y95..155 (cx655). bottom note (400,245). -->
+  <svg viewBox="0 0 800 260" role="img" aria-label="MapReduce shark count example">
+    <defs><marker id="c2a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <text class="sub" x="235" y="25">query: family = Sharks (filter first)</text>
+    <rect class="box" x="20" y="40" width="150" height="60" rx="8"/>
+    <text class="lbl" x="95" y="65">Doc 1</text><text class="sub" x="95" y="84">25 Dec 1995 · 3</text>
+    <rect class="box" x="20" y="150" width="150" height="60" rx="8"/>
+    <text class="lbl" x="95" y="175">Doc 2</text><text class="sub" x="95" y="194">12 Dec 1995 · 4</text>
+    <path class="w" d="M170 70 H248" marker-end="url(#c2a4)"/><text class="sub" x="209" y="62">map</text>
+    <path class="w" d="M170 180 H248" marker-end="url(#c2a4)"/><text class="sub" x="209" y="172">map</text>
+    <rect class="box" x="250" y="40" width="200" height="60" rx="8"/>
+    <text class="lbl" x="350" y="65">1995-12 → 3</text><text class="sub" x="350" y="84">emit(key, value)</text>
+    <rect class="box" x="250" y="150" width="200" height="60" rx="8"/>
+    <text class="lbl" x="350" y="175">1995-12 → 4</text><text class="sub" x="350" y="194">emit(key, value)</text>
+    <path id="p-mr" class="w b" d="M450 70 H490 V115 H528" marker-end="url(#c2a4)"/>
+    <path class="w b" d="M450 180 H490 V135 H528" marker-end="url(#c2a4)"/>
+    <text class="sub b" x="500" y="52">group by key</text>
+    <rect class="box b" x="530" y="95" width="250" height="60" rx="8"/>
+    <text class="lbl" x="655" y="120">reduce("1995-12", [3, 4])</text><text class="sub b" x="655" y="140">returns 7 (Dec 1995)</text>
+    <text class="sub" x="400" y="245">map and reduce must be pure functions</text>
+    <circle class="pulse" r="6"><animateMotion dur="2s" repeatCount="indefinite"><mpath href="#p-mr"/></animateMotion></circle>
+  </svg>
+  <figcaption>Figure 4: map runs once per matching document and emits (month, count). Pairs with the same key are grouped, and reduce runs once per key: 3 + 4 = 7 sharks in December 1995 (after the book’s worked example, pp. 46–47).</figcaption>
+</figure>
+<ul>
+  <li><strong>Pure functions:</strong> map and reduce may use only their input: no extra database queries and no side effects. So the database can run them anywhere, in any order, and re-run them on failure. They can still parse strings, call libraries and compute. <span class="pg">p. 47</span></li>
+  <li><strong>Low-level:</strong> SQL can be built as a pipeline of MapReduce jobs (Ch. 10), but many distributed SQL engines don’t use it. Nothing ties SQL to one machine, and MapReduce has no monopoly on distributed queries. <span class="pg">p. 47</span></li>
+  <li><strong>JavaScript in queries isn’t unique to MapReduce:</strong> some SQL databases can be extended with JavaScript functions too. <span class="pg">p. 47</span></li>
+  <li><strong>Aggregation pipeline:</strong> MongoDB 2.2 added this declarative language (stages like <code>$match</code> then <code>$group</code> with <code>$sum</code>). It is about as expressive as a subset of SQL, in JSON syntax. <span class="pg">pp. 47–48</span></li>
+</ul>
+<div class="trap"><strong>The two-function trap:</strong> MapReduce needs two carefully coordinated functions, often harder than one query, and it gives the optimizer less to work with. The moral: a NoSQL system can end up accidentally reinventing SQL in disguise. <span class="pg">pp. 47–48</span></div>
+
+<!-- ============================================================ -->
+<h2 id="s9">9. Graph-like data models: property graphs and Cypher</h2>
+<ul>
+  <li><strong>When to go graph:</strong> documents fit mostly one-to-many or unrelated records. Relational handles simple many-to-many. As connections get complex, a graph becomes more natural. <span class="pg">p. 48</span></li>
+  <li><strong>Vertices and edges:</strong> vertices (nodes, entities) and edges (relationships, arcs). <span class="pg">p. 48</span></li>
+  <li><strong>Typical graphs:</strong> social graphs (people who know each other), the web graph (pages and links), road or rail networks (junctions and lines). <span class="pg">p. 48</span></li>
+  <li><strong>Algorithms:</strong> shortest path for routing; PageRank to rank web pages by popularity. <span class="pg">p. 48</span></li>
+  <li><strong>Heterogeneous graphs:</strong> one store can hold completely different object types. Facebook keeps a single graph of people, locations, events, checkins and comments, with edges for friendship, who commented, who attended, and so on. <span class="pg">p. 48</span></li>
+  <li><strong>Running example:</strong> Lucy from Idaho and Alain from Beaune, France, married and living in London. <span class="pg">p. 49</span></li>
+  <li><strong>Models and languages covered:</strong> property graphs (Neo4j, Titan, InfiniteGraph), triple-stores (Datomic, AllegroGraph), and declarative Cypher, SPARQL and Datalog. Imperative options exist too (Gremlin), plus processing frameworks like Pregel (Ch. 10). <span class="pg">p. 49</span></li>
+</ul>
+
+<figure>
+  <!-- canvas 800x420. left column x30..210: N.America y30..80, USA y130..180, Idaho y230..280 (cx120).
+       right column x590..770: Europe y30..80, UK y130..180, London y230..280 (cx680).
+       Lucy x230..380 y330..380 (cx305), Alain x420..570 (cx495).
+       within: M120 230 V182 ; M120 130 V82 ; M680 230 V182 ; M680 130 V82 ; labels x155 / x715 at y210/y110.
+       born_in: M230 355 H120 V282 label (175,347). lucy lives_in: M330 330 V255 H588 label (460,247).
+       alain lives_in: M570 355 H680 V282 label (625,347). married: M380 355 H420 both ends, label (400,402).
+       notes centre x400 y120..160. -->
+  <svg viewBox="0 0 800 420" role="img" aria-label="Property graph of Lucy and Alain">
+    <defs><marker id="c2a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <rect class="box" x="30" y="30" width="180" height="50" rx="8"/><text class="lbl" x="120" y="57">North America</text><text class="sub" x="120" y="74">continent</text>
+    <rect class="box" x="30" y="130" width="180" height="50" rx="8"/><text class="lbl" x="120" y="157">United States</text><text class="sub" x="120" y="174">country</text>
+    <rect class="box" x="30" y="230" width="180" height="50" rx="8"/><text class="lbl" x="120" y="257">Idaho</text><text class="sub" x="120" y="274">state</text>
+    <rect class="box" x="590" y="30" width="180" height="50" rx="8"/><text class="lbl" x="680" y="57">Europe</text><text class="sub" x="680" y="74">continent</text>
+    <rect class="box" x="590" y="130" width="180" height="50" rx="8"/><text class="lbl" x="680" y="157">United Kingdom</text><text class="sub" x="680" y="174">country (via England)</text>
+    <rect class="box" x="590" y="230" width="180" height="50" rx="8"/><text class="lbl" x="680" y="257">London</text><text class="sub" x="680" y="274">city</text>
+    <rect class="box b" x="230" y="330" width="150" height="50" rx="8"/><text class="lbl" x="305" y="357">Lucy</text><text class="sub" x="305" y="374">person</text>
+    <rect class="box" x="420" y="330" width="150" height="50" rx="8"/><text class="lbl" x="495" y="357">Alain</text><text class="sub" x="495" y="374">person</text>
+    <path class="w" d="M120 230 V182" marker-end="url(#c2a5)"/><text class="sub" x="155" y="210">within</text>
+    <path class="w" d="M120 130 V82" marker-end="url(#c2a5)"/><text class="sub" x="155" y="110">within</text>
+    <path class="w" d="M680 230 V182" marker-end="url(#c2a5)"/><text class="sub" x="715" y="210">within</text>
+    <path class="w" d="M680 130 V82" marker-end="url(#c2a5)"/><text class="sub" x="715" y="110">within</text>
+    <path class="w b" d="M230 355 H120 V282" marker-end="url(#c2a5)"/><text class="sub b" x="175" y="347">born_in</text>
+    <path class="w b" d="M330 330 V255 H588" marker-end="url(#c2a5)"/><text class="sub b" x="460" y="247">lives_in</text>
+    <path class="w" d="M570 355 H680 V282" marker-end="url(#c2a5)"/><text class="sub" x="625" y="347">lives_in</text>
+    <path class="w" d="M380 355 H420" marker-start="url(#c2a5)" marker-end="url(#c2a5)"/><text class="sub" x="400" y="402">married</text>
+    <text class="sub" x="400" y="120">Lucy: born in a state,</text>
+    <text class="sub" x="400" y="140">lives in a city</text>
+    <text class="sub b" x="400" y="170">query: born in US, lives in Europe?</text>
+  </svg>
+  <figcaption>Figure 5: Boxes are vertices with a type property; arrows are labelled edges. Notice the varying granularity (Lucy’s birthplace is a state, her home a city) and that the blue path answers the emigration query via chains of <code>within</code>. Simplified: England is folded into the UK box, and Alain’s Beaune → Burgundy → France chain is omitted (after book Fig. 2-5).</figcaption>
+</figure>
+
+<h3>Property graphs</h3>
+<div class="tbl"><table>
+  <tr><th>Vertex has</th><th>Edge has</th></tr>
+  <tr><td>Unique ID</td><td>Unique ID</td></tr>
+  <tr><td>Set of outgoing edges</td><td>Tail vertex (where it starts)</td></tr>
+  <tr><td>Set of incoming edges</td><td>Head vertex (where it ends)</td></tr>
+  <tr><td>Properties (key-value pairs)</td><td>Label (kind of relationship) + properties</td></tr>
+</table></div>
+<p class="note">Source: <span class="pg">pp. 49–50</span></p>
+<ul>
+  <li><strong>As two relational tables:</strong> a <code>vertices</code> table (ID, JSON properties) and an <code>edges</code> table (ID, tail, head, label, JSON properties), with indexes on both tail and head so you can find incoming and outgoing edges. <span class="pg">p. 50</span></li>
+  <li><strong>Aspect 1, no restriction:</strong> any vertex can connect to any other; no schema limits what can be associated. <span class="pg">p. 50</span></li>
+  <li><strong>Aspect 2, traverse both ways:</strong> from any vertex you can efficiently find incoming and outgoing edges, so you can walk the graph forwards and backwards. <span class="pg">p. 50</span></li>
+  <li><strong>Aspect 3, labels:</strong> different labels store different kinds of information in one graph while keeping the model clean. <span class="pg">p. 50</span></li>
+  <li><strong>Hard in a relational schema, easy here:</strong> different regional structures per country (France: départements and régions; US: counties and states), a country within a country, and varying granularity. <span class="pg">pp. 50–51</span></li>
+  <li><strong>Evolvability:</strong> for example, add allergen vertices, edges from people to allergens and from foods to substances, then query what each person can safely eat. Graphs extend easily as features grow. <span class="pg">p. 51</span></li>
+</ul>
+
+<h3>The Cypher query language</h3>
+<ul>
+  <li><strong>What:</strong> a declarative query language for property graphs, created for Neo4j and named after a character in <em>The Matrix</em> (nothing to do with cryptography). <span class="pg">p. 51</span></li>
+  <li><strong>Inserting:</strong> each vertex gets a symbolic name, and arrows create edges: <code>(Idaho) -[:WITHIN]-&gt; (USA)</code> makes a WITHIN edge with Idaho as tail and USA as head. <span class="pg">p. 51</span></li>
+  <li><strong>The query:</strong> find people with a BORN_IN edge to somewhere within the US and a LIVES_IN edge to somewhere within Europe, and return their names. <span class="pg">pp. 51–52</span></li>
+</ul>
+<pre style="overflow-x:auto"><code>MATCH (p) -[:BORN_IN]-&gt;  () -[:WITHIN*0..]-&gt; (:Location {name:'United States'}),
+      (p) -[:LIVES_IN]-&gt; () -[:WITHIN*0..]-&gt; (:Location {name:'Europe'})
+RETURN p.name</code></pre>
+<ul>
+  <li><strong>Reading it:</strong> <code>(p) -[:BORN_IN]-&gt; ()</code> matches two vertices joined by a BORN_IN edge, binding the tail to <code>p</code> and leaving the head unnamed. <code>WITHIN*0..</code> follows zero or more WITHIN edges. <span class="pg">pp. 52–53</span></li>
+  <li><strong>Many execution strategies:</strong> scan every person and check birthplace and home, or start from the two Location vertices (found via a name index), follow incoming WITHIN edges to collect all places inside, then find people via incoming BORN_IN / LIVES_IN edges. <span class="pg">p. 52</span></li>
+  <li><strong>The optimizer decides:</strong> as with any declarative language, you don’t specify the strategy. <span class="pg">p. 52</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s10">10. Graph queries in SQL, and graphs vs the network model</h2>
+<h3>Graph queries in SQL</h3>
+<ul>
+  <li><strong>Possible, but hard:</strong> in relational queries you usually know the joins in advance. In graph queries the number of edges to traverse, and so the number of joins, isn’t fixed. <span class="pg">pp. 52–53</span></li>
+  <li><strong>Why variable:</strong> LIVES_IN may point at a street, city, district, region or state, each nested in the next, so the target can be several levels up. Cypher’s <code>:WITHIN*0..</code> is like a regex <code>*</code>. <span class="pg">p. 53</span></li>
+  <li><strong>Recursive CTEs:</strong> since SQL:1999, <code>WITH RECURSIVE</code> expresses variable-length paths (PostgreSQL, DB2, Oracle, SQL Server), but the syntax is clumsy next to Cypher. <span class="pg">p. 53</span></li>
+</ul>
+<p class="flow">seed in_usa with the “United States” vertex → repeatedly add tails of incoming <code>within</code> edges → same for in_europe → follow incoming <code>born_in</code> from in_usa and <code>lives_in</code> from in_europe → join (intersect) the two sets of people <span class="pg">pp. 53–54</span></p>
+<pre style="overflow-x:auto"><code>WITH RECURSIVE in_usa(id) AS (
+    SELECT vertex_id FROM vertices WHERE properties-&gt;&gt;'name' = 'United States'
+  UNION
+    SELECT e.tail_vertex FROM edges e JOIN in_usa ON e.head_vertex = in_usa.id
+    WHERE e.label = 'within')
+-- ...plus in_europe, born_in_usa, lives_in_europe, then a final join</code></pre>
+<ul>
+  <li><strong>4 lines vs 29:</strong> the same query is 4 lines in Cypher and 29 in SQL. Different models are designed for different use cases, so pick one that suits the application. <span class="pg">p. 54</span></li>
+</ul>
+
+<h3>Graph databases compared to the network model</h3>
+<p>Are graph databases CODASYL in disguise? No. <span class="pg">p. 54</span></p>
+<div class="tbl"><table>
+  <tr><th></th><th>CODASYL (network)</th><th>Graph database</th></tr>
+  <tr><td>Schema</td><td>Fixed which record type may nest in which</td><td>Any vertex can link to any vertex</td></tr>
+  <tr><td>Reaching a record</td><td>Only by traversing an access path</td><td>Directly by unique ID, or via a property index</td></tr>
+  <tr><td>Ordering</td><td>Children are an ordered set; inserts must pick a position</td><td>No defined order; sort only in queries</td></tr>
+  <tr class="hl"><td>Queries</td><td>Imperative only, hard to write, broken by schema changes</td><td>Imperative traversal allowed, but usually declarative (Cypher, SPARQL)</td></tr>
+</table></div>
+<p class="note">Source: <span class="pg">pp. 54–55</span></p>
+
+<!-- ============================================================ -->
+<h2 id="s11">11. Triple-stores and SPARQL</h2>
+<ul>
+  <li><strong>Mostly equivalent to property graphs:</strong> different words for the same ideas, but worth knowing for the tools and languages around it. <span class="pg">p. 55</span></li>
+  <li><strong>Triple:</strong> every fact is (subject, predicate, object), as in (Jim, likes, bananas). The subject is a vertex. <span class="pg">p. 55</span></li>
+  <li><strong>Object is a primitive value:</strong> predicate and object act as a property key and value, e.g. (lucy, age, 33) is vertex lucy with <code>{"age":33}</code>. <span class="pg">p. 55</span></li>
+  <li><strong>Object is another vertex:</strong> the predicate is an edge label, the subject is the tail and the object the head, e.g. (lucy, marriedTo, alain). <span class="pg">p. 55</span></li>
+</ul>
+
+<figure>
+  <!-- canvas 800x235. Row1 y30..80: triple x20..280 (cx150); arrow M280 55 H378 label (329,47); vertex x380..560 (cx470).
+       note (400,108). Row2 y140..190: triple x20..280; arrow M280 165 H378 label (329,157); lucy x380..480 (cx430);
+       edge M480 165 H618 label (549,157); alain x620..720 (cx670). note (400,218). -->
+  <svg viewBox="0 0 800 235" role="img" aria-label="How triples map to properties and edges">
+    <defs><marker id="c2a6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <rect class="box" x="20" y="30" width="260" height="50" rx="8"/><text class="lbl" x="150" y="60">(lucy, age, 33)</text>
+    <path class="w" d="M280 55 H378" marker-end="url(#c2a6)"/><text class="sub" x="329" y="47">property</text>
+    <rect class="box b" x="380" y="30" width="180" height="50" rx="8"/><text class="lbl" x="470" y="52">lucy</text><text class="sub b" x="470" y="70">{age: 33}</text>
+    <text class="sub" x="400" y="108">object is a primitive → predicate + object = key/value</text>
+    <rect class="box" x="20" y="140" width="260" height="50" rx="8"/><text class="lbl" x="150" y="170">(lucy, marriedTo, alain)</text>
+    <path class="w" d="M280 165 H378" marker-end="url(#c2a6)"/><text class="sub" x="329" y="157">edge</text>
+    <rect class="box b" x="380" y="140" width="100" height="50" rx="8"/><text class="lbl" x="430" y="170">lucy</text>
+    <path class="w b" d="M480 165 H618" marker-end="url(#c2a6)"/><text class="sub b" x="549" y="157">marriedTo</text>
+    <rect class="box b" x="620" y="140" width="100" height="50" rx="8"/><text class="lbl" x="670" y="170">alain</text>
+    <text class="sub" x="400" y="218">object is a vertex → predicate = edge label (subject = tail)</text>
+  </svg>
+  <figcaption>Figure 6: The same three-part shape stores both properties and relationships; what the object is decides which. This is why SPARQL can match properties and edges with one syntax (synthesized from p. 55; no book figure).</figcaption>
+</figure>
+
+<ul>
+  <li><strong>Turtle (subset of Notation3):</strong> writes triples as text. Vertices are named like <code>_:idaho</code>; the name only links triples within the file. Edges have a vertex object (<code>_:idaho :within _:usa</code>); properties have a literal (<code>_:usa :name "United States"</code>). <span class="pg">p. 56</span></li>
+  <li><strong>Semicolons:</strong> say several things about one subject on one line, which makes Turtle quite readable. <span class="pg">p. 56</span></li>
+</ul>
+<pre style="overflow-x:auto"><code>@prefix : &lt;urn:example:&gt;.
+_:idaho a :Location; :name "Idaho"; :type "state"; :within _:usa.
+_:lucy  a :Person;   :name "Lucy";  :bornIn _:idaho.</code></pre>
+
+<h3>The semantic web</h3>
+<ul>
+  <li><strong>Independent of triple-stores:</strong> Datomic is a triple-store that makes no semantic-web claims (technically it stores 5-tuples, with two extra fields for versioning). <span class="pg">pp. 56–57</span></li>
+  <li><strong>The idea:</strong> websites publish machine-readable data alongside human-readable pages. RDF was meant to let sites publish in a consistent format so data combines into an internet-wide “web of data”. <span class="pg">p. 57</span></li>
+  <li><strong>Overhyped:</strong> in the early 2000s, with no sign of being realized, many acronyms, overly complex standards and hubris, so many people are cynical. <span class="pg">p. 57</span></li>
+  <li><strong>Still useful:</strong> triples can be a good <em>internal</em> data model even with no interest in publishing RDF. <span class="pg">p. 57</span></li>
+</ul>
+
+<h3>The RDF data model</h3>
+<ul>
+  <li><strong>Formats:</strong> Turtle is a human-readable RDF format; RDF/XML does the same far more verbosely. Tools such as Apache Jena convert between formats. <span class="pg">p. 57</span></li>
+  <li><strong>URIs everywhere:</strong> subjects, predicates and objects are often URIs (e.g. a predicate like <code>&lt;http://my-company.com/namespace#within&gt;</code>), so your data can merge with others’ whose <em>within</em> means something else. <span class="pg">p. 58</span></li>
+  <li><strong>Just a namespace:</strong> the URL need not resolve. The examples use <code>urn:example:</code>, and the prefix is declared once at the top of the file. <span class="pg">p. 58</span></li>
+</ul>
+
+<h3>The SPARQL query language</h3>
+<ul>
+  <li><strong>What:</strong> a query language for RDF triple-stores, “SPARQL Protocol and RDF Query Language”, pronounced “sparkle”. It predates Cypher, and Cypher borrowed its pattern matching, so they look alike. <span class="pg">p. 58</span></li>
+  <li><strong>Even more concise:</strong> the emigration query is shorter in SPARQL than in Cypher. <span class="pg">p. 58</span></li>
+</ul>
+<pre style="overflow-x:auto"><code>SELECT ?n WHERE {
+  ?p :name ?n.
+  ?p :bornIn  / :within* / :name "United States".
+  ?p :livesIn / :within* / :name "Europe". }</code></pre>
+<ul>
+  <li><strong>Same structure as Cypher:</strong> variables start with <code>?</code>; <code>?p :bornIn / :within* ?loc</code> corresponds to Cypher’s <code>BORN_IN</code> then <code>WITHIN*0..</code> chain. <span class="pg">p. 59</span></li>
+  <li><strong>One syntax for properties and edges:</strong> RDF uses predicates for both, so <code>?usa :name "United States".</code> matches a property the same way edges are matched. <span class="pg">p. 59</span></li>
+  <li><strong>Worth it internally:</strong> even if the semantic web never happens, SPARQL can be a powerful in-app tool. <span class="pg">p. 59</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s12">12. The foundation: Datalog</h2>
+<ul>
+  <li><strong>Older and foundational:</strong> studied extensively by academics in the 1980s; less known to engineers but the base later query languages build on. <span class="pg">p. 59</span></li>
+  <li><strong>Renewed interest:</strong> declarative Datalog-style languages have been suggested as the future of parallel programming, and there has been much research on evaluating them efficiently. <span class="pg">p. 59</span></li>
+  <li><strong>Where used:</strong> Datomic’s query language, and Cascalog for querying large datasets in Hadoop (both use Clojure S-expressions; the book uses Prolog syntax, which works the same). <span class="pg">p. 59</span></li>
+  <li><strong>Data model:</strong> a generalized triple-store, written <code>predicate(subject, object)</code>, e.g. <code>within(idaho, usa).</code> and <code>born_in(lucy, idaho).</code> <span class="pg">pp. 59–60</span></li>
+  <li><strong>A subset of Prolog:</strong> it looks different from Cypher and SPARQL, but that shouldn’t put you off. <span class="pg">p. 60</span></li>
+</ul>
+<pre style="overflow-x:auto"><code>in_loc(L, N) :- name(L, N).                       /* rule 1 */
+in_loc(L, N) :- within(L, V), in_loc(V, N).       /* rule 2 */
+moved(Who, B, Lv) :- name(P, Who), born_in(P, X), in_loc(X, B),
+                     lives_in(P, Y), in_loc(Y, Lv).  /* rule 3 */
+?- moved(Who, 'United States', 'Europe').</code></pre>
+<p class="note">Note: I renamed the book’s <code>within_recursive</code> and <code>migrated</code> to <code>in_loc</code> and <code>moved</code> to keep lines short; the logic is the same. <span class="pg">p. 60</span></p>
+<ul>
+  <li><strong>Small steps, not SELECT:</strong> rules define new predicates that are <em>derived</em> from data or other rules rather than stored. Rules can call other rules or themselves, so complex queries are built piece by piece. <span class="pg">p. 60</span></li>
+  <li><strong>Matching:</strong> uppercase words are variables; <code>name(Location, Name)</code> matches the fact <code>name(namerica, 'North America')</code>, binding Location and Name. <span class="pg">pp. 60–61</span></li>
+  <li><strong>Firing a rule:</strong> if every predicate on the right of <code>:-</code> matches, it is as if the left side (with bindings filled in) were added to the database. <span class="pg">p. 61</span></li>
+</ul>
+
+<figure>
+  <!-- canvas 800x265. title (400,28). boxes y45..225: B1 x20..240 (cx130), B2 x290..510 (cx400), B3 x560..780 (cx670).
+       labels y70; rows from y100 step 20. arrows M240 135 H288, M510 135 H558. notes y250. -->
+  <svg viewBox="0 0 800 265" role="img" aria-label="Datalog rules deriving that Idaho is in North America">
+    <defs><marker id="c2a7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <text class="ttl" x="400" y="28">within_recursive(Location, Name)</text>
+    <rect class="box" x="20" y="45" width="220" height="180" rx="8"/>
+    <text class="lbl" x="130" y="70">After rule 1</text>
+    <text class="sub" x="130" y="100">namerica · North America</text>
+    <text class="sub" x="130" y="120">usa · United States</text>
+    <text class="sub" x="130" y="140">idaho · Idaho</text>
+    <rect class="box" x="290" y="45" width="220" height="180" rx="8"/>
+    <text class="lbl" x="400" y="70">After rule 2, once</text>
+    <text class="sub" x="400" y="100">namerica · North America</text>
+    <text class="sub" x="400" y="120">usa · United States</text>
+    <text class="sub" x="400" y="140">idaho · Idaho</text>
+    <text class="sub b" x="400" y="160">usa · North America</text>
+    <text class="sub b" x="400" y="180">idaho · United States</text>
+    <rect class="box b" x="560" y="45" width="220" height="180" rx="8"/>
+    <text class="lbl" x="670" y="70">After rule 2, twice</text>
+    <text class="sub" x="670" y="100">namerica · North America</text>
+    <text class="sub" x="670" y="120">usa · United States</text>
+    <text class="sub" x="670" y="140">idaho · Idaho</text>
+    <text class="sub" x="670" y="160">usa · North America</text>
+    <text class="sub" x="670" y="180">idaho · United States</text>
+    <text class="sub b" x="670" y="200">idaho · North America</text>
+    <path class="w b" d="M240 135 H288" marker-end="url(#c2a7)"/>
+    <path class="w b" d="M510 135 H558" marker-end="url(#c2a7)"/>
+    <text class="sub" x="130" y="250">from name(...) facts</text>
+    <text class="sub" x="400" y="250">+ within(usa, namerica)</text>
+    <text class="sub" x="670" y="250">+ within(idaho, usa)</text>
+  </svg>
+  <figcaption>Figure 7: Each round of rule 2 combines a stored <code>within</code> fact with a previously derived row, adding the blue rows. After two rounds the system knows Idaho is in North America (after book Fig. 2-6).</figcaption>
+</figure>
+<ul>
+  <li><strong>Answering the query:</strong> rule 3 finds people born in some location BornIn and living in LivingIn. Asking with BornIn = United States and LivingIn = Europe leaves <code>Who</code> free, and the answer is Lucy, the same as Cypher and SPARQL. <span class="pg">p. 61</span></li>
+  <li><strong>Trade-off:</strong> a different way of thinking, but powerful because rules combine and are reused across queries. Less convenient for one-off queries; copes better with complex data. <span class="pg">pp. 61–62</span></li>
+</ul>
+
+<div class="tbl"><table>
+  <tr><th>Language</th><th>Model</th><th>Style</th><th>Notes</th></tr>
+  <tr><td>SQL <span class="pg">p. 42</span></td><td>Relational</td><td>Declarative</td><td>Graph traversals need recursive CTEs (clumsy) <span class="pg">p. 53</span></td></tr>
+  <tr><td>MapReduce <span class="pg">p. 45</span></td><td>Documents (MongoDB, CouchDB)</td><td>In between</td><td>Two pure functions; low-level</td></tr>
+  <tr><td>Aggregation pipeline <span class="pg">p. 47</span></td><td>Documents (MongoDB)</td><td>Declarative</td><td>JSON-syntax subset of SQL</td></tr>
+  <tr><td>Cypher <span class="pg">p. 51</span></td><td>Property graph (Neo4j)</td><td>Declarative</td><td>Arrow patterns, <code>*0..</code> paths</td></tr>
+  <tr><td>SPARQL <span class="pg">p. 58</span></td><td>RDF triple-store</td><td>Declarative</td><td>Predates Cypher; most concise here</td></tr>
+  <tr><td>Datalog <span class="pg">p. 59</span></td><td>Generalized triples</td><td>Declarative (rules)</td><td>Foundation; reusable rules</td></tr>
+  <tr><td>Gremlin <span class="pg">p. 49</span></td><td>Graph</td><td>Imperative</td><td>Mentioned only</td></tr>
+</table></div>
+
+<!-- ============================================================ -->
+<h2 id="s13">13. Summary and models not covered</h2>
+<ul>
+  <li><strong>The arc:</strong> data started as one big tree (hierarchical), which handled many-to-many poorly, so the relational model was invented. Some apps don’t fit relational either, and NoSQL split two ways. <span class="pg">p. 62</span></li>
+  <li><strong>Document databases:</strong> self-contained documents with rare relationships between them. <span class="pg">p. 62</span></li>
+  <li><strong>Graph databases:</strong> the opposite, where anything may relate to everything. <span class="pg">p. 62</span></li>
+  <li><strong>All three are widely used:</strong> each is good in its domain. One can emulate another, but awkwardly, so there’s no one-size-fits-all system. <span class="pg">p. 62</span></li>
+  <li><strong>Shared trait:</strong> document and graph databases typically don’t enforce a schema, which can ease adapting to changing requirements. <span class="pg">p. 62</span></li>
+  <li><strong>Languages seen:</strong> SQL, MapReduce, MongoDB’s aggregation pipeline, Cypher, SPARQL, Datalog, plus CSS and XSL/XPath as parallels. <span class="pg">p. 62</span></li>
+  <li><strong>Genome data:</strong> sequence-similarity search (one long DNA string against many similar ones) needs specialized software such as GenBank. <span class="pg">p. 62</span></li>
+  <li><strong>Particle physics:</strong> projects like the LHC handle hundreds of petabytes and need custom solutions to control hardware cost. <span class="pg">p. 63</span></li>
+  <li><strong>Full-text search:</strong> arguably a data model often used alongside databases; search indexes appear in Ch. 3 and Part III. <span class="pg">p. 63</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s14">14. Key terminology</h2>
+<dl class="terms">
+  <dt>Data model <span class="pg">p. 25</span></dt><dd>How a layer represents data in terms of the layer below; each embodies usage assumptions.</dd>
+  <dt>Relation / tuple <span class="pg">p. 26</span></dt><dd>A table, as an unordered collection of rows.</dd>
+  <dt>NoSQL / Not Only SQL <span class="pg">p. 27</span></dt><dd>A 2009 hashtag turned label for non-relational databases.</dd>
+  <dt>Polyglot persistence <span class="pg">p. 27</span></dt><dd>Using relational and various non-relational stores side by side.</dd>
+  <dt>Impedance mismatch <span class="pg">p. 28</span></dt><dd>The awkward translation between app objects and tables.</dd>
+  <dt>ORM <span class="pg">p. 28</span></dt><dd>Frameworks (ActiveRecord, Hibernate) that reduce, but don’t remove, that translation code.</dd>
+  <dt>One-to-many / many-to-one / many-to-many <span class="pg">pp. 28, 32, 33</span></dt><dd>A profile’s jobs; many users per region; résumés linked to shared orgs, schools and other users.</dd>
+  <dt>Locality <span class="pg">pp. 29, 40</span></dt><dd>Keeping related data stored together so one read fetches it.</dd>
+  <dt>Normalization <span class="pg">p. 32</span></dt><dd>Removing duplication of human-meaningful data by referring to it by ID.</dd>
+  <dt>Hierarchical model (IMS) <span class="pg">p. 35</span></dt><dd>Data as a tree of nested records, each with exactly one parent.</dd>
+  <dt>Network model (CODASYL) <span class="pg">p. 36</span></dt><dd>Records with multiple parents linked by pointers.</dd>
+  <dt>Access path <span class="pg">p. 36</span></dt><dd>A chain of links followed from a root to reach a record.</dd>
+  <dt>Query optimizer <span class="pg">p. 37</span></dt><dd>Chooses execution order and indexes automatically.</dd>
+  <dt>Foreign key / document reference <span class="pg">pp. 37–38</span></dt><dd>A unique ID pointing at a related item, resolved at read time.</dd>
+  <dt>Shredding <span class="pg">p. 38</span></dt><dd>Splitting a document-like structure across multiple tables.</dd>
+  <dt>Schema-on-read / schema-on-write <span class="pg">p. 39</span></dt><dd>Implicit structure interpreted by readers, versus an explicit schema enforced on writes.</dd>
+  <dt>Nonsimple domains <span class="pg">p. 41</span></dt><dd>Codd’s allowance for nested relations as values.</dd>
+  <dt>Declarative vs imperative <span class="pg">p. 42</span></dt><dd>Describe the result you want, versus the steps to compute it.</dd>
+  <dt>MapReduce <span class="pg">p. 45</span></dt><dd>Bulk processing with pure map and reduce functions called by a framework.</dd>
+  <dt>Aggregation pipeline <span class="pg">p. 47</span></dt><dd>MongoDB’s declarative JSON-syntax query language.</dd>
+  <dt>Vertex / edge <span class="pg">p. 48</span></dt><dd>Nodes (entities) and relationships (arcs) in a graph.</dd>
+  <dt>Property graph <span class="pg">p. 49</span></dt><dd>Vertices and labelled edges, each with an ID and key-value properties.</dd>
+  <dt>Tail / head vertex <span class="pg">p. 50</span></dt><dd>Where an edge starts and where it ends.</dd>
+  <dt>Cypher <span class="pg">p. 51</span></dt><dd>Neo4j’s declarative property-graph query language.</dd>
+  <dt>Recursive common table expression <span class="pg">p. 53</span></dt><dd>SQL’s <code>WITH RECURSIVE</code> for variable-length traversals.</dd>
+  <dt>Triple-store / triple <span class="pg">p. 55</span></dt><dd>Stores every fact as (subject, predicate, object).</dd>
+  <dt>Turtle / N3 <span class="pg">p. 56</span></dt><dd>Readable text formats for triples.</dd>
+  <dt>Semantic web / RDF <span class="pg">p. 57</span></dt><dd>Publishing machine-readable data on the web in a common triple format.</dd>
+  <dt>SPARQL <span class="pg">p. 58</span></dt><dd>Query language for RDF triple-stores.</dd>
+  <dt>Datalog / rule <span class="pg">pp. 59–60</span></dt><dd>Prolog subset where facts are <code>predicate(subject, object)</code> and rules derive new predicates.</dd>
+</dl>
+
+<!-- ============================================================ -->
+<h2 id="s15">15. Self-check</h2>
+<details><summary>Why is a résumé a good fit for a JSON document?</summary>It is mostly a self-contained tree of one-to-many data (jobs, education, contact info), usually loaded all at once, so one query fetches it with good locality. <span class="pg">pp. 28–29, 38</span></details>
+<details><summary>Why store <code>region_id</code> instead of “Greater Seattle Area”?</summary>The human-meaningful name lives in one place, so it is consistent, unambiguous, localizable, searchable and easy to rename. The ID itself never needs to change. <span class="pg">pp. 31–32</span></details>
+<details><summary>What problem did IMS share with today’s document databases?</summary>Good for one-to-many, but many-to-many was hard and there were no joins, so developers had to denormalize or resolve references by hand. <span class="pg">pp. 35–36</span></details>
+<details><summary>How did the relational model beat the network model on changeability?</summary>Access paths are chosen by the optimizer, not hard-coded; you add an index and existing queries use it without being rewritten. <span class="pg">p. 37</span></details>
+<details><summary>Is a document database really schemaless?</summary>No. The reading code assumes a structure (an implicit schema); it just isn’t enforced. The accurate term is schema-on-read. <span class="pg">p. 39</span></details>
+<details><summary>When does schema-on-read beat schema-on-write?</summary>When data is heterogeneous: many object types that don’t each merit a table, or structure set by external systems that may change. <span class="pg">p. 40</span></details>
+<details><summary>What limits the locality advantage of documents?</summary>The whole document is loaded even to read a little, and usually rewritten on update, so documents should be small and shouldn’t grow. <span class="pg">p. 40</span></details>
+<details><summary>Give two reasons declarative queries let the database do more.</summary>No promised ordering, so it can move records; and only the result pattern is specified, so it can parallelize. It can also change internals without breaking queries. <span class="pg">pp. 42–43</span></details>
+<details><summary>Why must map and reduce be pure?</summary>So the database can run them anywhere, in any order, and re-run them after failures. <span class="pg">p. 47</span></details>
+<details><summary>Why is a graph traversal awkward in SQL?</summary>The number of joins isn’t known in advance (variable-length paths), so you need a recursive CTE, and it takes 29 lines against Cypher’s 4. <span class="pg">pp. 53–54</span></details>
+<details><summary>In a triple, how do you tell a property from an edge?</summary>If the object is a primitive value, predicate and object are a property; if it is another vertex, the predicate is an edge label. <span class="pg">p. 55</span></details>
+<details><summary>What does Datalog offer that one-shot query languages don’t?</summary>Rules that derive new predicates and can be combined and reused across queries; better for complex data, less convenient for one-offs. <span class="pg">pp. 60–62</span></details>
+
+<!-- ============================================================ -->
+<h2 id="quiz">Quiz</h2>
+<p class="note">41 questions covering every section. Choose Quick (10 random) or Full. Pick an answer to see the explanation and page.</p>
+<div class="quiz" data-src="quiz-data" data-id="ch02"></div>
+<script type="application/json" id="quiz-data">[
+{
+"section": "Data models as layers",
+"q": "Why does the author call data models perhaps the most important part of developing software?",
+"options": [
+"They determine how much disk space the application needs",
+"They shape both how the software is written and how we think about the problem",
+"They are the only layer that application developers can change",
+"They decide which programming language the team must use"
+],
+"answer": 1,
+"explain": "A data model has a profound effect on the code and on how we think about the problem we are solving.",
+"page": "p. 25"
+},
+{
+"section": "Data models as layers",
+"q": "You model customers as objects in your app and store them as JSON documents. In the chapter's layering, who decides how those documents become bytes in memory, on disk or on the network?",
+"options": [
+"You, the application developer, in your object model",
+"Hardware engineers, through electrical currents and magnetic fields",
+"Whoever writes the JSON specification",
+"The engineers who built the database software"
+],
+"answer": 3,
+"explain": "Layer 3: the database engineers choose how JSON, relational or graph data is represented as bytes. Each layer hides the complexity below it.",
+"page": "p. 25"
+},
+{
+"section": "Data models as layers",
+"q": "Which statement matches the chapter's view of data models in general?",
+"options": [
+"Every data model embodies assumptions about use: some operations are fast and natural, others slow or awkward",
+"A good data model makes every kind of query equally fast",
+"Data models only matter to database vendors, not application developers",
+"Once you master one data model, the others are trivial"
+],
+"answer": 0,
+"explain": "Every model has built-in assumptions; some usage is easy and some is unsupported or performs badly. Mastering even one takes a lot of effort.",
+"page": "p. 26"
+},
+{
+"section": "Relational model vs document model: background",
+"q": "What does the term NoSQL actually refer to?",
+"options": [
+"A specific open-source distributed database released in 2009",
+"A query language that replaces SQL",
+"No particular technology: it began as a 2009 meetup hashtag and was later read as Not Only SQL",
+"Any database that stores data without indexes"
+],
+"answer": 2,
+"explain": "It was a catchy Twitter hashtag for a meetup on open-source, distributed, non-relational databases, retroactively reinterpreted as Not Only SQL.",
+"page": "p. 27"
+},
+{
+"section": "Relational model vs document model: background",
+"q": "Which of these was NOT among the driving forces for NoSQL adoption that the chapter lists?",
+"options": [
+"Specialized query operations the relational model supports poorly",
+"A need for stronger transactional guarantees than relational databases offer",
+"A preference for free and open-source software",
+"Frustration with restrictive relational schemas"
+],
+"answer": 1,
+"explain": "The listed drivers are scalability, open source, specialized queries, and frustration with schemas. Stronger transactions is not one of them.",
+"page": "p. 27"
+},
+{
+"section": "Relational model vs document model: background",
+"q": "A company keeps orders in PostgreSQL, product catalogues in a document store, and recommendations in a graph database. What is this approach called?",
+"options": [
+"Polyglot persistence",
+"Object-relational mapping",
+"Schema-on-read",
+"Normalization"
+],
+"answer": 0,
+"explain": "Using relational databases alongside a variety of non-relational stores, each suited to its use case, is called polyglot persistence.",
+"page": "p. 27"
+},
+{
+"section": "The object-relational mismatch and one-to-many data",
+"q": "What is the impedance mismatch criticism of the SQL data model?",
+"options": [
+"SQL queries run slower than equivalent code in the application",
+"Relational databases cannot store nested data at all",
+"Tables cannot have more than one foreign key",
+"An awkward translation layer is needed between objects in app code and tables, rows and columns"
+],
+"answer": 3,
+"explain": "Most code is object-oriented, so mapping objects to the relational model needs a translation layer. The term is borrowed from electronics.",
+"page": "p. 28"
+},
+{
+"section": "The object-relational mismatch and one-to-many data",
+"q": "A team adopts an ORM such as Hibernate. What does the chapter say about the object-relational mismatch?",
+"options": [
+"The ORM removes the mismatch completely",
+"The ORM reduces boilerplate but cannot fully hide the differences between the two models",
+"The ORM makes joins unnecessary",
+"The ORM turns the relational database into a document database"
+],
+"answer": 1,
+"explain": "ORMs like ActiveRecord and Hibernate cut translation boilerplate, but they cannot completely hide the differences.",
+"page": "p. 28"
+},
+{
+"section": "The object-relational mismatch and one-to-many data",
+"q": "A team stores each user's job history as a JSON string in a plain text column of a relational database. What drawback does the chapter point out?",
+"options": [
+"The database must copy the whole table on every insert",
+"The rows can no longer have a primary key",
+"You typically cannot use the database to query values inside that column",
+"JSON strings cannot hold one-to-many data"
+],
+"answer": 2,
+"explain": "With this encoding the application interprets the structure, and the database usually cannot query inside it.",
+"page": "p. 28"
+},
+{
+"section": "Many-to-one and many-to-many relationships",
+"q": "A user's recommendation should show the author's current name and photo, even after the author changes their photo. How should it be modeled?",
+"options": [
+"As a reference to the author's profile, which needs a join when queried",
+"As a copy of the author's name and photo embedded in the recommended user's document",
+"As a nested sub-document inside the author's own résumé only",
+"As a free-text field the author types each time"
+],
+"answer": 0,
+"explain": "To reflect profile updates, the recommendation must reference the author. This creates a many-to-many relationship that needs joins.",
+"page": "p. 33"
+},
+{
+"section": "Many-to-one and many-to-many relationships",
+"q": "Profiles store region IDs, but your document database doesn't support joins. What does the chapter say happens?",
+"options": [
+"The database rejects the many-to-one reference",
+"The region names must be duplicated into every profile",
+"The IDs become meaningless and must be replaced by strings",
+"The app emulates the join with extra queries (or keeps the small list in memory), so the join work moves into app code"
+],
+"answer": 3,
+"explain": "Without database joins, you make multiple queries. A small, slowly changing list can sit in memory, but the join work still shifts to the application.",
+"page": "p. 32"
+},
+{
+"section": "Many-to-one and many-to-many relationships",
+"q": "A profile site stores region_id \"us:91\" rather than the text \"Greater Seattle Area\". What is the main reason?",
+"options": [
+"IDs take less disk space than strings, which speeds up scans",
+"Document databases cannot store strings longer than a few characters",
+"The human-meaningful name is stored once, so it can change without updating every copy",
+"IDs let the database skip joins entirely"
+],
+"answer": 2,
+"explain": "With an ID, the meaningful text lives in one place, and the ID never needs to change. Duplicated text would need every copy updated, risking inconsistency. That is the idea behind normalization.",
+"page": "p. 32"
+},
+{
+"section": "Are document databases repeating history?",
+"q": "In the CODASYL network model, how did an application reach a particular record?",
+"options": [
+"By following an access path of pointer links from a root record",
+"By looking it up through a foreign-key index chosen by the optimizer",
+"By submitting a declarative query describing the record",
+"By reading the record directly via its unique ID"
+],
+"answer": 0,
+"explain": "Links were pointer-like, and the only way to reach a record was to follow a chain from a root, moving a cursor along access paths by hand.",
+"page": "p. 36"
+},
+{
+"section": "Are document databases repeating history?",
+"q": "A team adds a new index to a relational table. What happens to their existing queries?",
+"options": [
+"They must be rewritten to name the index explicitly",
+"They break until the access paths are rebuilt",
+"They are rejected until the schema is migrated",
+"They can benefit automatically, because the optimizer chooses which indexes to use"
+],
+"answer": 3,
+"explain": "The optimizer picks the access path, so declaring a new index needs no query changes. This made adding features much easier than in CODASYL.",
+"page": "p. 37"
+},
+{
+"section": "Are document databases repeating history?",
+"q": "For many-to-one and many-to-many relationships, how do relational and document databases compare?",
+"options": [
+"Document databases store pointers like CODASYL, so lookups need no joins",
+"Both refer to the related item by a unique identifier that is resolved at read time",
+"Relational databases nest the related item in the parent row",
+"Neither can represent many-to-one relationships at all"
+],
+"answer": 1,
+"explain": "A foreign key in relational and a document reference in document databases are both IDs resolved by a join or follow-up queries. Document databases haven't followed CODASYL's path.",
+"page": "pp. 37–38"
+},
+{
+"section": "Relational vs document databases today",
+"q": "Schema-on-read is most analogous to which programming-language concept?",
+"options": [
+"Static (compile-time) type checking",
+"Garbage collection",
+"Dynamic (run-time) type checking",
+"Pure functions"
+],
+"answer": 2,
+"explain": "Structure is implicit and only interpreted when data is read, like dynamic typing. Schema-on-write is like static typing.",
+"page": "p. 39"
+},
+{
+"section": "Relational vs document databases today",
+"q": "An app stores large documents and frequently updates one small field in each. Which problem does the chapter warn about?",
+"options": [
+"The whole document usually has to be loaded and rewritten, which is wasteful",
+"The database will refuse updates that do not change the document size",
+"Locality forces the data to be split across several tables",
+"Schema-on-read prevents partial updates"
+],
+"answer": 0,
+"explain": "Databases typically load the entire document and rewrite it on update. Only size-preserving changes happen in place, so keep documents small.",
+"page": "p. 40"
+},
+{
+"section": "Relational vs document databases today",
+"q": "An app always loads a whole tree of one-to-many data at once. What does the chapter say about splitting that tree across several relational tables?",
+"options": [
+"It is the only way to make the data queryable",
+"It always improves performance through better locality",
+"This shredding can lead to cumbersome schemas and unnecessarily complicated application code",
+"It is required before the data can be indexed"
+],
+"answer": 2,
+"explain": "For document-like data, the document model is probably a good idea. Shredding it into many tables complicates both the schema and the code.",
+"page": "p. 38"
+},
+{
+"section": "Relational vs document databases today",
+"q": "Which example shows that grouping related data for locality is not unique to the document model?",
+"options": [
+"MySQL copying the table on ALTER TABLE",
+"Google Spanner letting a schema interleave a table's rows inside a parent table",
+"MongoDB drivers resolving references on the client",
+"PostgreSQL's recursive common table expressions"
+],
+"answer": 1,
+"explain": "Spanner offers interleaved (nested) tables in a relational model. Oracle's multi-table index cluster tables and Bigtable's column families serve similar purposes.",
+"page": "p. 41"
+},
+{
+"section": "Query languages for data: declarative vs imperative",
+"q": "Why can a database safely move records around on disk under a SQL query, but not under imperative code that loops over a list?",
+"options": [
+"SQL locks the table while records are moved",
+"Imperative code always runs on a single core",
+"SQL queries are compiled to MapReduce",
+"SQL guarantees no particular order, while imperative code might depend on the order"
+],
+"answer": 3,
+"explain": "Because SQL promises no ordering, the database is free to reorganize records. With imperative code it can never be sure the code doesn't rely on order.",
+"page": "p. 43"
+},
+{
+"section": "Query languages for data: declarative vs imperative",
+"q": "A page highlights the selected nav item. The user clicks elsewhere and the selected class is removed. What happens?",
+"options": [
+"Both CSS and the imperative DOM code keep the old highlight until reload",
+"CSS removes the highlight automatically; the imperative code leaves it until the page is reloaded",
+"The imperative DOM code removes it immediately; CSS needs a reload",
+"Neither approach ever applied the highlight in the first place"
+],
+"answer": 1,
+"explain": "The browser notices the CSS rule no longer applies and removes the style. The imperative code set a style attribute once and never undoes it, even if re-run.",
+"page": "p. 45"
+},
+{
+"section": "Query languages for data: declarative vs imperative",
+"q": "Why do declarative query languages have a better chance of getting faster as CPUs gain more cores?",
+"options": [
+"They specify only the pattern of results, not the algorithm, so the database is free to execute in parallel",
+"They are always compiled to machine code",
+"They forbid joins, which cannot be parallelized",
+"They require the programmer to write explicit threads"
+],
+"answer": 0,
+"explain": "Imperative code fixes an order of instructions and is hard to parallelize. Declarative code leaves the algorithm to the database, which may use a parallel implementation.",
+"page": "p. 43"
+},
+{
+"section": "MapReduce querying",
+"q": "Why must MongoDB's map and reduce functions be pure (no extra queries, no side effects)?",
+"options": [
+"So they can be written in SQL instead of JavaScript",
+"So results are always sorted by key",
+"So the database can run them anywhere, in any order, and re-run them on failure",
+"So the aggregation pipeline can call them"
+],
+"answer": 2,
+"explain": "Purity lets the framework schedule and retry them freely. They can still parse strings, call libraries and compute.",
+"page": "p. 47"
+},
+{
+"section": "MapReduce querying",
+"q": "The chapter places MapReduce between declarative query languages and imperative APIs. Why?",
+"options": [
+"It uses SQL syntax but runs on a single machine",
+"It is fully declarative but requires a schema",
+"It lets the optimizer choose the algorithm, like SQL",
+"Query logic is written as code snippets that the processing framework calls repeatedly"
+],
+"answer": 3,
+"explain": "You write map and reduce functions in code, but the framework decides when and where to call them. That makes it neither purely declarative nor fully imperative.",
+"page": "p. 45"
+},
+{
+"section": "MapReduce querying",
+"q": "Why did MongoDB 2.2 add the declarative aggregation pipeline alongside MapReduce?",
+"options": [
+"MapReduce could not run on more than one machine",
+"Writing two coordinated functions is often harder than one query, and a declarative language gives the optimizer more room",
+"JavaScript was removed from MongoDB",
+"MapReduce cannot filter documents"
+],
+"answer": 1,
+"explain": "MapReduce has a usability problem and limits optimization. The pipeline is a JSON-syntax language about as expressive as a subset of SQL.",
+"page": "pp. 47–48"
+},
+{
+"section": "Graph-like data models: property graphs and Cypher",
+"q": "In the relational representation of a property graph, why are both tail_vertex and head_vertex indexed?",
+"options": [
+"Because the SQL standard requires every foreign key to be indexed",
+"To enforce that each vertex has at most one edge",
+"So that both incoming and outgoing edges of a vertex can be found efficiently, allowing traversal in both directions",
+"So that edges are stored in insertion order"
+],
+"answer": 2,
+"explain": "Given any vertex you can find its incoming and outgoing edges, so you can walk the graph forwards and backwards.",
+"page": "p. 50"
+},
+{
+"section": "Graph-like data models: property graphs and Cypher",
+"q": "Lucy's birthplace is recorded as a state but her home as a city, and France has départements while the US has counties. Why does this suit a graph better than a traditional relational schema?",
+"options": [
+"Any vertex can link to any other, so no schema restricts which kinds of things are connected",
+"Graphs store all locations in a single fixed hierarchy",
+"Graph databases require every location to be at city level",
+"Relational databases cannot store place names"
+],
+"answer": 0,
+"explain": "Graphs have no schema restricting associations, so differing regional structures and varying granularity are easy to express.",
+"page": "pp. 50–51"
+},
+{
+"section": "Graph-like data models: property graphs and Cypher",
+"q": "For the US-to-Europe emigration query, a Cypher engine could scan all people, or start from the two Location vertices and work backwards. Who chooses?",
+"options": [
+"The application developer, with a hint in every query",
+"The order of clauses in the MATCH statement",
+"Neo4j always scans all people first",
+"The query optimizer, which picks the strategy predicted to be most efficient"
+],
+"answer": 3,
+"explain": "As with any declarative language, you don't specify execution details. The optimizer chooses.",
+"page": "p. 52"
+},
+{
+"section": "Graph queries in SQL, and graphs vs the network model",
+"q": "Cypher's :WITHIN*0.. (follow WITHIN edges zero or more times) corresponds to which SQL feature?",
+"options": [
+"Recursive common table expressions (WITH RECURSIVE)",
+"A GROUP BY clause",
+"A fixed three-way join",
+"A foreign-key constraint"
+],
+"answer": 0,
+"explain": "The number of joins isn't known in advance, so SQL needs WITH RECURSIVE (since SQL:1999). The result is 29 lines against Cypher's 4.",
+"page": "p. 53"
+},
+{
+"section": "Graph queries in SQL, and graphs vs the network model",
+"q": "Which statement correctly contrasts graph databases with the CODASYL network model?",
+"options": [
+"Both require children to be kept in an ordered set",
+"Both allow only imperative queries",
+"Graph databases have a schema fixing which record types may be nested in which",
+"In a graph database you can reach any vertex directly by its unique ID or a property index"
+],
+"answer": 3,
+"explain": "CODASYL required traversing an access path. Graph databases allow direct lookup by ID or index, have no fixed nesting schema or ordering, and usually offer declarative languages.",
+"page": "pp. 54–55"
+},
+{
+"section": "Graph queries in SQL, and graphs vs the network model",
+"q": "Why was CODASYL's ordering of child records a burden that graph databases avoid?",
+"options": [
+"Ordering made pointer links impossible to store on disk",
+"Ordering prevented records from having more than one parent",
+"The database had to maintain the order (affecting storage layout), and inserts had to pick a position; graphs have no defined order",
+"Ordering forced every query to be declarative"
+],
+"answer": 2,
+"explain": "In a graph database there is no defined ordering of vertices or edges. You can only sort results in a query.",
+"page": "p. 55"
+},
+{
+"section": "Triple-stores and SPARQL",
+"q": "In the Turtle example, what does a vertex name like _:lucy mean?",
+"options": [
+"It is a global web URL that must resolve to Lucy's page",
+"It only exists so that triples referring to the same vertex can be linked within the file",
+"It is the value of Lucy's name property",
+"It marks Lucy as the subject of exactly one triple"
+],
+"answer": 1,
+"explain": "The name means nothing outside the file. It just tells you which triples refer to the same vertex.",
+"page": "p. 56"
+},
+{
+"section": "Triple-stores and SPARQL",
+"q": "Why are RDF subjects and predicates often written as full URIs, such as a namespaced within?",
+"options": [
+"So your data can be combined with others' data without conflicts when they mean something different by the same word",
+"Because the URI must resolve to a web page describing the predicate",
+"Because Turtle cannot store plain words",
+"To make the triples smaller"
+],
+"answer": 0,
+"explain": "RDF is designed for internet-wide data exchange. Namespaces avoid clashes, and the URL need not resolve to anything.",
+"page": "p. 58"
+},
+{
+"section": "Triple-stores and SPARQL",
+"q": "A team has no interest in publishing data on the semantic web. What is the chapter's view on using a triple-store?",
+"options": [
+"Triple-stores only make sense for publishing RDF on the web",
+"They should avoid triples because the semantic web failed",
+"They must use RDF/XML rather than Turtle",
+"Triples can still be a good internal data model for applications"
+],
+"answer": 3,
+"explain": "The triple-store model is independent of the semantic web. Triples, and SPARQL, can be powerful internal tools.",
+"page": "pp. 57, 59"
+},
+{
+"section": "The foundation: Datalog",
+"q": "In the Datalog example, what is within_recursive?",
+"options": [
+"A table of triples loaded from a Turtle file",
+"A predicate derived by rules from stored facts and other rules, not stored itself",
+"An index the optimizer creates on the within facts",
+"A Cypher pattern embedded in Datalog"
+],
+"answer": 1,
+"explain": "Rules define new predicates derived from data or other rules. Repeated application of rules 1 and 2 shows that Idaho is in North America.",
+"page": "p. 60"
+},
+{
+"section": "The foundation: Datalog",
+"q": "When does a Datalog rule apply?",
+"options": [
+"Whenever its left-hand side already exists in the database",
+"Only when the query is issued with a SELECT clause",
+"When the system finds a match for every predicate on the right-hand side of :-",
+"When at least one predicate on the right-hand side matches"
+],
+"answer": 2,
+"explain": "If all right-hand predicates match, it is as though the left-hand side, with variables filled in, were added to the database.",
+"page": "p. 61"
+},
+{
+"section": "The foundation: Datalog",
+"q": "Which trade-off does the chapter describe for Datalog's rule-based approach?",
+"options": [
+"It copes better with complex data, because rules can be combined and reused, but it is less convenient for simple one-off queries",
+"It is ideal for one-off queries but cannot express recursion",
+"It is faster than SQL for every query",
+"It requires a fixed schema for every predicate"
+],
+"answer": 0,
+"explain": "Rules can be combined and reused across queries. That needs a different way of thinking, which pays off for complex data.",
+"page": "pp. 61–62"
+},
+{
+"section": "Summary and models not covered",
+"q": "Your data has entities where almost anything may be related to anything else. Which NoSQL direction does the summary say targets this?",
+"options": [
+"Document databases",
+"Graph databases",
+"Hierarchical databases",
+"MapReduce stores"
+],
+"answer": 1,
+"explain": "Document databases target self-contained documents with rare relationships. Graph databases go the opposite way, for highly connected data.",
+"page": "p. 62"
+},
+{
+"section": "Summary and models not covered",
+"q": "Why did genome researchers build specialized software such as GenBank?",
+"options": [
+"Relational databases cannot store long strings",
+"Graph databases were too new at the time",
+"Document databases lack schemas",
+"Sequence-similarity search (matching a long DNA string against many similar but not identical strings) isn't handled by the models in the chapter"
+],
+"answer": 3,
+"explain": "None of the databases described can handle that kind of usage, so specialized genome software was written.",
+"page": "p. 62"
+},
+{
+"section": "Key terminology",
+"q": "Which pair of definitions is correct?",
+"options": [
+"Tail vertex: the vertex with the most edges; head vertex: the root of the graph",
+"Tail vertex: the newest vertex; head vertex: the oldest",
+"Tail vertex: where an edge starts; head vertex: where it ends",
+"Tail vertex: a vertex without properties; head vertex: a vertex with a label"
+],
+"answer": 2,
+"explain": "Each edge records the vertex where it starts (tail) and where it ends (head). For example, (Idaho)-[:WITHIN]->(USA) has Idaho as tail.",
+"page": "pp. 50–51"
+},
+{
+"section": "Key terminology",
+"q": "Codd's original relational model allowed nonsimple domains. Which modern feature are they closest to?",
+"options": [
+"Recursive common table expressions",
+"Nested JSON or XML values stored inside a SQL row",
+"Foreign-key constraints",
+"Pointer links between records"
+],
+"answer": 1,
+"explain": "A value in a row could itself be a nested relation, forming a tree, much like the JSON and XML support added to SQL over 30 years later.",
+"page": "p. 41"
+}
+]</script>
+<script src="assets/quiz.js" defer></script>
+
+</main>
+</body>
+</html>

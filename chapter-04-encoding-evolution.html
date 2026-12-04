@@ -1,0 +1,692 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DDIA Ch4 Encoding</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1d1d1f; --muted:#6b6b70; --line:#d9d6cf; --card:#fff;
+          --blue:#2f6fde; --blue-soft:#e8f0fd; --orange:#e2711d; --orange-soft:#fdf0e6; --green:#1f9d6b; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+          --bg:#17171a; --fg:#ececef; --muted:#a0a0a8; --line:#3a3a40; --card:#202024;
+          --blue:#6b9cf5; --blue-soft:#1f2a40; --orange:#f39a55; --orange-soft:#3a2a1d; --green:#3fc48f; } }
+  :root[data-theme="dark"] { --bg:#17171a; --fg:#ececef; --muted:#a0a0a8; --line:#3a3a40; --card:#202024;
+          --blue:#6b9cf5; --blue-soft:#1f2a40; --orange:#f39a55; --orange-soft:#3a2a1d; --green:#3fc48f; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:17px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:860px; margin:0 auto; padding:40px 16px 80px; }
+  header .src { color:var(--muted); font-size:15px; }
+  h1 { font-size:30px; line-height:1.25; margin:0 0 6px; }
+  h2 { font-size:22px; margin:44px 0 10px; padding-top:12px; border-top:1px solid var(--line); }
+  h3 { font-size:18px; margin:26px 0 6px; }
+  .tldr { background:var(--blue-soft); border-radius:10px; padding:14px 18px; margin:20px 0; }
+  .tldr ul { margin:6px 0 0; }
+  nav.toc { font-size:15px; color:var(--muted); margin:10px 0 0; }
+  nav.toc a { color:var(--blue); text-decoration:none; }
+  ul, ol { padding-left:20px; } li { margin:6px 0; }
+  a { color:var(--blue); }
+  .pg { color:var(--blue); font-size:14px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .trap { background:var(--orange-soft); border-left:4px solid var(--orange); padding:10px 14px; border-radius:6px; margin:12px 0; }
+  .note { color:var(--muted); font-size:15px; }
+  .flow { font-family:ui-monospace,Menlo,monospace; font-size:15px; }
+  code { font-family:ui-monospace,Menlo,monospace; font-size:15px; }
+  .tbl { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:15px; margin:12px 0; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  tr.hl td { background:var(--blue-soft); }
+  dl.terms dt { font-weight:600; } dl.terms dd { margin:0 0 8px; color:var(--muted); }
+  figure { margin:22px 0; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  figure svg { width:100%; height:auto; display:block; }
+  figcaption { color:var(--muted); font-size:14px; margin-top:8px; }
+  details { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px 14px; margin:8px 0; }
+  summary { cursor:pointer; font-weight:600; }
+  /* diagram parts */
+  .box { fill:var(--card); stroke:var(--line); stroke-width:2; }
+  .box.b { stroke:var(--blue); } .box.g { stroke:var(--green); } .box.o { stroke:var(--orange); }
+  .lbl { fill:var(--fg); font:600 15px system-ui,sans-serif; text-anchor:middle; }
+  .sub { fill:var(--muted); font:13px ui-monospace,Menlo,monospace; text-anchor:middle; }
+  .sub.o { fill:var(--orange); } .sub.b { fill:var(--blue); } .sub.g { fill:var(--green); }
+  .ttl { fill:var(--fg); font:700 16px system-ui,sans-serif; text-anchor:middle; letter-spacing:.04em; }
+  .w { stroke:var(--muted); stroke-width:2; fill:none; }
+  .w.b { stroke:var(--blue); } .w.o { stroke:var(--orange); } .w.g { stroke:var(--green); }
+  .life { stroke:var(--line); stroke-width:2; stroke-dasharray:4 5; fill:none; }
+  .life.o { stroke:var(--orange); stroke-dasharray:none; stroke-width:4; opacity:.6; }
+  .pulse { fill:var(--blue); filter:drop-shadow(0 0 6px var(--blue)); }
+  @media (prefers-reduced-motion: reduce) { .pulse { display:none; } }
+</style>
+<link rel="stylesheet" href="assets/quiz.css">
+</head>
+<body>
+<main>
+<header>
+  <div class="note"><a href="./">← All chapters</a></div>
+  <h1>Chapter 4 — Encoding and Evolution</h1>
+  <div class="src">Notes on <em>Designing Data-Intensive Applications</em>, Martin Kleppmann (O’Reilly, 2017) · Chapter 4, pp. 107–136. Page refs are the printed page numbers in your PDF.</div>
+  <nav class="toc">
+    <a href="#s1">1 Why evolution</a> · <a href="#s2">2 Encoding basics</a> · <a href="#s3">3 JSON, XML &amp; binary</a> ·
+    <a href="#s4">4 Thrift &amp; Protobuf</a> · <a href="#s5">5 Avro</a> · <a href="#s6">6 Merits of schemas</a> ·
+    <a href="#s7">7 Via databases</a> · <a href="#s8">8 Via services</a> · <a href="#s9">9 Via messages</a> ·
+    <a href="#s10">10 Summary</a> · <a href="#s11">11 Terms</a> · <a href="#s12">12 Self-check</a> · <a href="#quiz">Quiz</a>
+  </nav>
+</header>
+
+<div class="tldr"><strong>TL;DR</strong>
+  <ul>
+    <li>Old and new code, and old and new data, will run side by side (rolling upgrades, slow client updates). So every encoding needs <strong>backward</strong> (new reads old) and <strong>forward</strong> (old reads new) compatibility. <span class="pg">pp. 107–108</span></li>
+    <li>Language-built-in serialization locks you into one language, is a security risk, and ignores versioning. JSON, XML and CSV are universal but vague about numbers and binary data. <span class="pg">pp. 109–111</span></li>
+    <li>Schema-driven binary formats (Thrift, Protocol Buffers, Avro) are compact and have clear evolution rules. Thrift/Protobuf identify fields by <em>tag number</em>; Avro resolves a <em>writer's schema</em> against a <em>reader's schema</em> by field name. <span class="pg">pp. 113–121</span></li>
+    <li>Data flows through databases (data outlives code), services (REST/RPC: servers upgrade first) and message brokers/actors. Each mode places its own compatibility demands. <span class="pg">pp. 124–136</span></li>
+  </ul>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s1">1. Why encodings must evolve</h2>
+<ul>
+  <li><strong>Evolvability:</strong> applications change as features are added and requirements become clearer. Changes in features usually mean changes in the stored data too (a new field or record type, or a new presentation). <span class="pg">p. 107</span></li>
+  <li><strong>Relational: one schema at a time:</strong> the schema can be migrated with <code>ALTER</code>, but exactly one schema is in force at any moment. <span class="pg">p. 107</span></li>
+  <li><strong>Schema-on-read: mixed formats:</strong> "schemaless" databases don't enforce a schema, so older and newer formats coexist in the data. <span class="pg">p. 107</span></li>
+  <li><strong>Code can't change instantly:</strong> server-side you want a <em>rolling upgrade</em> (staged rollout); client-side you depend on users installing the update. <span class="pg">pp. 107–108</span></li>
+  <li><strong>Consequence:</strong> old and new code and old and new data formats may all exist in the system at once. <span class="pg">p. 108</span></li>
+</ul>
+<p class="flow">rolling upgrade: deploy new version to a few nodes → check it runs smoothly → continue through the rest → no downtime, so release more often <span class="pg">p. 108</span></p>
+
+<figure>
+  <!-- canvas 800x228. Row1 ttl y24; boxes y40..96 (cy68): A x40 w160, B x320 w160, C x600 w160.
+       arrows y68: 200->318 "writes" label (260,60); 480->598 "read by" label (540,60).
+       Row2 ttl y140; boxes y156..212 (cy184), arrows y184, labels y176. -->
+  <svg viewBox="0 0 800 228" role="img" aria-label="Backward and forward compatibility">
+    <defs><marker id="c4a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <text class="ttl" x="400" y="24">BACKWARD: NEW CODE READS OLD DATA</text>
+    <rect class="box" x="40" y="40" width="160" height="56" rx="8"/><text class="lbl" x="120" y="65">Old code</text><text class="sub" x="120" y="84">v1</text>
+    <rect class="box" x="320" y="40" width="160" height="56" rx="8"/><text class="lbl" x="400" y="65">Old data</text><text class="sub" x="400" y="84">written by v1</text>
+    <rect class="box b" x="600" y="40" width="160" height="56" rx="8"/><text class="lbl" x="680" y="65">New code</text><text class="sub b" x="680" y="84">knows old format</text>
+    <path class="w" d="M200 68 H318" marker-end="url(#c4a1)"/><text class="sub" x="260" y="60">writes</text>
+    <path class="w b" d="M480 68 H598" marker-end="url(#c4a1)"/><text class="sub b" x="540" y="60">read by</text>
+
+    <text class="ttl" x="400" y="140">FORWARD: OLD CODE READS NEW DATA</text>
+    <rect class="box" x="40" y="156" width="160" height="56" rx="8"/><text class="lbl" x="120" y="181">New code</text><text class="sub" x="120" y="200">v2</text>
+    <rect class="box" x="320" y="156" width="160" height="56" rx="8"/><text class="lbl" x="400" y="181">New data</text><text class="sub" x="400" y="200">has new fields</text>
+    <rect class="box o" x="600" y="156" width="160" height="56" rx="8"/><text class="lbl" x="680" y="181">Old code</text><text class="sub o" x="680" y="200">must ignore them</text>
+    <path class="w" d="M200 184 H318" marker-end="url(#c4a1)"/><text class="sub" x="260" y="176">writes</text>
+    <path class="w o" d="M480 184 H598" marker-end="url(#c4a1)"/><text class="sub o" x="540" y="176">read by</text>
+  </svg>
+  <figcaption>Figure 1: Backward compatibility is usually easy because the new code's author knows the old format. Forward compatibility is the harder one (orange): old code has to skip additions it has never seen (my diagram of the definitions on p. 108).</figcaption>
+</figure>
+
+<ul>
+  <li><strong>Backward compatibility:</strong> newer code can read data written by older code. Normally not hard: you know the old format and can handle it explicitly, even by keeping the old reading code. <span class="pg">p. 108</span></li>
+  <li><strong>Forward compatibility:</strong> older code can read data written by newer code. Trickier, because old code must ignore additions made by newer code. <span class="pg">p. 108</span></li>
+  <li><strong>Chapter plan:</strong> look at JSON, XML, Protocol Buffers, Thrift and Avro and how they handle schema changes, then at how they are used in storage, web services (REST, RPC) and message passing (actors, queues). <span class="pg">p. 108</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s2">2. Encoding basics and language-specific formats</h2>
+<h3>Formats for encoding data</h3>
+<ul>
+  <li><strong>Two representations:</strong> in memory, data lives in objects, structs, lists, hash tables and trees, built for CPU access with pointers. On disk or on the wire it must be a self-contained byte sequence such as a JSON document. <span class="pg">pp. 108–109</span></li>
+  <li><strong>Why translate:</strong> a pointer means nothing to another process, so the byte form looks very different from the in-memory form. <span class="pg">pp. 108–109</span></li>
+  <li><strong>Encoding (serialization, marshalling):</strong> in-memory structure → bytes. <strong>Decoding</strong> (parsing, deserialization, unmarshalling) is the reverse. Encoding is unrelated to encryption. <span class="pg">p. 109</span></li>
+</ul>
+<div class="trap"><strong>The "serialization" name clash:</strong> the same word means something entirely different for transactions (Ch. 7), so the book says <em>encoding</em> throughout. <span class="pg">p. 109</span></div>
+
+<h3>Language-specific formats</h3>
+<ul>
+  <li><strong>Built-in options:</strong> Java's <code>java.io.Serializable</code>, Ruby's <code>Marshal</code>, Python's <code>pickle</code>, plus third-party libraries such as Kryo for Java. <span class="pg">p. 109</span></li>
+  <li><strong>The appeal:</strong> save and restore in-memory objects with almost no extra code. <span class="pg">p. 109</span></li>
+  <li><strong>Problem 1, language lock-in:</strong> other languages struggle to read the data, so you commit to your current language for a long time and can't easily integrate with other organizations. <span class="pg">p. 109</span></li>
+  <li><strong>Problem 2, security:</strong> restoring the same object types means instantiating arbitrary classes. <span class="pg">p. 109</span></li>
+  <li><strong>Problem 3, versioning neglected:</strong> forward and backward compatibility tend to be an afterthought. <span class="pg">p. 110</span></li>
+  <li><strong>Problem 4, efficiency neglected:</strong> CPU cost and encoded size are also afterthoughts. Java's built-in serialization is known for bad performance and bloated output. <span class="pg">p. 110</span></li>
+</ul>
+<div class="trap"><strong>The arbitrary-class decoding trap:</strong> if an attacker can make your application decode a byte sequence of their choosing, they can get arbitrary classes instantiated, which often leads to remote code execution. Use built-in encodings only for very transient purposes. <span class="pg">pp. 109–110</span></div>
+
+<!-- ============================================================ -->
+<h2 id="s3">3. JSON, XML and binary variants</h2>
+<ul>
+  <li><strong>Standard text formats:</strong> JSON and XML are widely known, widely supported, and widely disliked. XML is criticized as verbose and overcomplicated. JSON is popular through browser support (a JavaScript subset) and relative simplicity. CSV is popular too, but less powerful. <span class="pg">p. 110</span></li>
+  <li><strong>Human-readable-ish:</strong> all three are textual, but they have subtle problems beyond syntax. <span class="pg">p. 110</span></li>
+  <li><strong>Number ambiguity:</strong> XML and CSV can't tell a number from a string of digits without an external schema. JSON separates strings from numbers, but not integers from floats, and specifies no precision. <span class="pg">p. 110</span></li>
+  <li><strong>No binary strings:</strong> JSON and XML handle Unicode text well but not raw bytes. People Base64-encode binary data and note that in the schema: workable but hacky. <span class="pg">p. 110</span></li>
+  <li><strong>Optional schemas:</strong> XML Schema and JSON Schema are powerful, so they are complicated to learn and implement. XML schemas are fairly common, but many JSON tools skip schemas, so applications must hard-code the correct interpretation of numbers and binary strings. <span class="pg">p. 111</span></li>
+  <li><strong>CSV has no schema at all:</strong> the application defines each row and column, and must handle added rows or columns by hand. Escaping of commas and newlines is formally specified, but not every parser implements it correctly. <span class="pg">p. 111</span></li>
+  <li><strong>Still good enough:</strong> for data interchange between organizations, agreeing on <em>a</em> format matters more than prettiness or efficiency. <span class="pg">p. 111</span></li>
+</ul>
+<div class="trap"><strong>The big-integer trap:</strong> integers above 2<sup>53</sup> can't be represented exactly in an IEEE 754 double, so a language that parses JSON numbers as floats (JavaScript) silently gets them wrong. Twitter's 64-bit tweet IDs hit this, so its API returns each ID twice: once as a number and once as a decimal string. <span class="pg">p. 110</span></div>
+
+<h3>Binary encoding</h3>
+<ul>
+  <li><strong>Internal data has more freedom:</strong> inside one organization you can pick something more compact or faster to parse. Negligible for small datasets, but significant at terabytes. <span class="pg">p. 111</span></li>
+  <li><strong>Binary JSON/XML variants:</strong> MessagePack, BSON, BJSON, UBJSON, BISON, Smile (JSON); WBXML, Fast Infoset (XML). Used in niches, never as widely as the text versions. <span class="pg">p. 111</span></li>
+  <li><strong>Same data model:</strong> some add datatypes (integer vs float, binary strings) but keep the JSON/XML model. With no schema, they must embed every field name (<code>userName</code>, <code>favoriteNumber</code>, <code>interests</code>) in the data. <span class="pg">p. 111</span></li>
+  <li><strong>The running example (Ex. 4-1):</strong> <code>{"userName": "Martin", "favoriteNumber": 1337, "interests": ["daydreaming", "hacking"]}</code>, encoded in every format below. <span class="pg">p. 112</span></li>
+</ul>
+<p class="flow">MessagePack: 0x83 = object (0x80) with 3 fields (0x03) → 0xa8 = string (0xa0) of 8 bytes → "userName" in ASCII (no end marker or escaping needed) → … <span class="pg">p. 112</span></p>
+<ul>
+  <li><strong>MessagePack result:</strong> 66 bytes against 81 for textual JSON with whitespace removed. All binary JSONs are similar, so the small saving may not justify losing readability. <span class="pg">p. 112</span></li>
+  <li><strong>Teaser:</strong> the same record will fit into 32 bytes. <span class="pg">p. 112</span></li>
+</ul>
+
+<figure>
+  <!-- canvas 800x290. rows i=0..5 at y=24+40i, bar h26, text baseline y+18.
+       labels right-aligned at x205. bars from x220, width = bytes*6. value text at bar end + 10.
+       81->486, 66->396, 59->354, 34->204, 33->198, 32->192. legend y275. -->
+  <svg viewBox="0 0 800 290" role="img" aria-label="Encoded size of the example record per format">
+    <text class="lbl" x="205" y="42" style="text-anchor:end">JSON (no spaces)</text>
+    <rect class="box o" x="220" y="24" width="486" height="26" rx="4"/><text class="sub" x="716" y="42" style="text-anchor:start">81 bytes</text>
+    <text class="lbl" x="205" y="82" style="text-anchor:end">MessagePack</text>
+    <rect class="box o" x="220" y="64" width="396" height="26" rx="4"/><text class="sub" x="626" y="82" style="text-anchor:start">66 bytes</text>
+    <text class="lbl" x="205" y="122" style="text-anchor:end">Thrift Binary</text>
+    <rect class="box b" x="220" y="104" width="354" height="26" rx="4"/><text class="sub" x="584" y="122" style="text-anchor:start">59 bytes</text>
+    <text class="lbl" x="205" y="162" style="text-anchor:end">Thrift Compact</text>
+    <rect class="box b" x="220" y="144" width="204" height="26" rx="4"/><text class="sub" x="434" y="162" style="text-anchor:start">34 bytes</text>
+    <text class="lbl" x="205" y="202" style="text-anchor:end">Protocol Buffers</text>
+    <rect class="box b" x="220" y="184" width="198" height="26" rx="4"/><text class="sub" x="428" y="202" style="text-anchor:start">33 bytes</text>
+    <text class="lbl" x="205" y="242" style="text-anchor:end">Avro</text>
+    <rect class="box b" x="220" y="224" width="192" height="26" rx="4"/><text class="sub" x="422" y="242" style="text-anchor:start">32 bytes</text>
+    <text class="sub o" x="220" y="278" style="text-anchor:start">orange: field names inside every record</text>
+    <text class="sub b" x="560" y="278" style="text-anchor:start">blue: schema required</text>
+  </svg>
+  <figcaption>Figure 2: The same record in six encodings. Dropping field names (the schema-based formats) matters far more than going binary (sizes from book Figs. 4-1 to 4-5 and p. 112).</figcaption>
+</figure>
+
+<!-- ============================================================ -->
+<h2 id="s4">4. Thrift and Protocol Buffers</h2>
+<ul>
+  <li><strong>Origin:</strong> Protocol Buffers from Google, Thrift from Facebook; both open-sourced in 2007–08 and built on the same principle. <span class="pg">p. 113</span></li>
+  <li><strong>Schema required:</strong> you describe the record in an interface definition language (IDL). Thrift: <code>struct Person { 1: required string userName, 2: optional i64 favoriteNumber, 3: optional list&lt;string&gt; interests }</code>. Protobuf's <code>message Person</code> is nearly identical, with <code>= 1</code>, <code>= 2</code>, <code>= 3</code> and <code>repeated</code> for interests. <span class="pg">pp. 113–114</span></li>
+  <li><strong>Code generation:</strong> both ship a tool that turns the schema into classes in many languages, which your code calls to encode and decode. <span class="pg">p. 114</span></li>
+  <li><strong>Thrift's formats:</strong> two binary protocols, BinaryProtocol and CompactProtocol. A third (DenseProtocol) is C++-only, and there are two JSON-based ones too. <span class="pg">p. 114</span></li>
+</ul>
+
+<div class="tbl"><table>
+  <tr><th>Encoding</th><th>Size</th><th>How it identifies fields</th><th>Integer 1337</th></tr>
+  <tr><td>Thrift BinaryProtocol <span class="pg">p. 114</span></td><td>59 bytes</td><td>Type byte + 2-byte field tag (1, 2, 3); lengths for strings and lists</td><td>Full 8 bytes</td></tr>
+  <tr><td>Thrift CompactProtocol <span class="pg">p. 115</span></td><td>34 bytes</td><td>Type and tag packed into one byte (tags stored as deltas)</td><td>Variable-length: 2 bytes</td></tr>
+  <tr class="hl"><td>Protocol Buffers <span class="pg">pp. 115–116</span></td><td>33 bytes</td><td>Like CompactProtocol, with slightly different bit packing; one binary format only</td><td>Variable-length</td></tr>
+</table></div>
+<p class="note">Note: the highlighted row is simply the most compact of the three; the book doesn't pick a winner between Thrift and Protobuf.</p>
+<ul>
+  <li><strong>Field tags instead of names:</strong> the big difference from MessagePack. Tags are compact aliases for fields, taken from the schema. Strings are still UTF-8 with a length prefix. <span class="pg">p. 115</span></li>
+  <li><strong>Variable-length integers:</strong> the top bit of each byte says whether more bytes follow. −64…63 fits in one byte, −8192…8191 in two, and bigger numbers take more. <span class="pg">p. 115</span></li>
+  <li><strong>required vs optional:</strong> makes no difference to the bytes. <code>required</code> only adds a runtime check that fails if the field is unset, which helps catch bugs. <span class="pg">p. 116</span></li>
+</ul>
+
+<figure>
+  <!-- canvas 800x262. Row1 ttl y30, boxes y44..104 (lbl y71, sub y90).
+       Row2 ttl y150, boxes y164..224 (lbl y191, sub y210).
+       columns: x20 w170 (cx105), x200 w150 (cx275), x360 w230 (cx475), x600 w180 (cx690). note y250. -->
+  <svg viewBox="0 0 800 262" role="img" aria-label="Protocol Buffers and Avro byte layout">
+    <text class="ttl" x="400" y="30">PROTOCOL BUFFERS: 33 BYTES, TAG + TYPE PER FIELD</text>
+    <rect class="box" x="20" y="44" width="170" height="60" rx="8"/><text class="lbl" x="105" y="71">0a 06 Martin</text><text class="sub" x="105" y="90">tag 1 · len 6</text>
+    <rect class="box" x="200" y="44" width="150" height="60" rx="8"/><text class="lbl" x="275" y="71">10 b9 0a</text><text class="sub" x="275" y="90">tag 2 · varint</text>
+    <rect class="box" x="360" y="44" width="230" height="60" rx="8"/><text class="lbl" x="475" y="71">1a 0b daydreaming</text><text class="sub" x="475" y="90">tag 3 · len 11</text>
+    <rect class="box" x="600" y="44" width="180" height="60" rx="8"/><text class="lbl" x="690" y="71">1a 07 hacking</text><text class="sub" x="690" y="90">tag 3 again</text>
+
+    <text class="ttl" x="400" y="150">AVRO: 32 BYTES, NO TAGS, NO TYPES</text>
+    <rect class="box b" x="20" y="164" width="170" height="60" rx="8"/><text class="lbl" x="105" y="191">0c Martin</text><text class="sub" x="105" y="210">len 6</text>
+    <rect class="box b" x="200" y="164" width="150" height="60" rx="8"/><text class="lbl" x="275" y="191">02 f2 14</text><text class="sub" x="275" y="210">branch 1 · 1337</text>
+    <rect class="box b" x="360" y="164" width="230" height="60" rx="8"/><text class="lbl" x="475" y="191">04 16 daydreaming</text><text class="sub" x="475" y="210">2 items · len 11</text>
+    <rect class="box b" x="600" y="164" width="180" height="60" rx="8"/><text class="lbl" x="690" y="191">0e hacking 00</text><text class="sub" x="690" y="210">len 7 · end</text>
+    <text class="sub" x="400" y="252">Avro bytes mean nothing without the schema: values are just concatenated</text>
+  </svg>
+  <figcaption>Figure 3: Protobuf prefixes every field with a tag-and-type byte (the repeated field just repeats tag 3). Avro writes only the values, in schema order (after book Figs. 4-4 and 4-5).</figcaption>
+</figure>
+
+<h3>Field tags and schema evolution</h3>
+<ul>
+  <li><strong>Schema evolution:</strong> the name for schemas changing over time. <span class="pg">p. 116</span></li>
+  <li><strong>A record is a concatenation of fields:</strong> each has a tag number and a datatype. Unset fields are simply left out. <span class="pg">p. 116</span></li>
+  <li><strong>Renaming is free:</strong> the encoded data never mentions field names. <span class="pg">p. 116</span></li>
+  <li><strong>Tags are permanent:</strong> changing a field's tag would invalidate all existing encoded data. <span class="pg">p. 116</span></li>
+  <li><strong>Adding a field (forward):</strong> give it a new tag. Old code meeting an unknown tag skips it, using the datatype annotation to know how many bytes to skip. <span class="pg">pp. 116–117</span></li>
+  <li><strong>Adding a field (backward):</strong> with unique tags, new code reads old data fine, because tags keep their meaning. Every field added after the first deployment must be optional or have a default. <span class="pg">p. 117</span></li>
+  <li><strong>Removing a field:</strong> the mirror image of adding. Only optional fields can be removed (never a required one), and the tag can never be reused. <span class="pg">p. 117</span></li>
+</ul>
+<div class="trap"><strong>The new-required-field trap:</strong> add a field marked <code>required</code> and new code reading old records fails the check, because old code never wrote that field. Backward compatibility is broken. <span class="pg">p. 117</span></div>
+<div class="trap"><strong>The recycled-tag trap:</strong> data written with a removed field's tag may still exist somewhere, and new code must ignore it. Reusing that tag number for a new field would misread the old data. <span class="pg">p. 117</span></div>
+
+<h3>Data types and schema evolution</h3>
+<ul>
+  <li><strong>Changing a field's type:</strong> sometimes possible (check the docs), but values can lose precision or be truncated. <span class="pg">p. 117</span></li>
+  <li><strong>Protobuf <code>repeated</code>:</strong> there is no list type, just a third marker beside required/optional. A repeated field is the same tag appearing several times. <span class="pg">p. 117</span></li>
+  <li><strong>optional → repeated is safe in Protobuf:</strong> new code reading old data sees a list of zero or one elements. Old code reading new data sees only the <em>last</em> element. <span class="pg">p. 117</span></li>
+  <li><strong>Thrift's list type:</strong> a dedicated <code>list</code> parameterized by element type. It can't do the single-to-multi evolution, but it supports nested lists. <span class="pg">p. 117</span></li>
+</ul>
+<div class="trap"><strong>The widening-truncation trap:</strong> change a 32-bit integer to 64-bit. New code reads old data fine (missing bits are filled with zero), but old code still holds the value in a 32-bit variable, so a large new value gets truncated. <span class="pg">p. 117</span></div>
+
+<!-- ============================================================ -->
+<h2 id="s5">5. Avro</h2>
+<ul>
+  <li><strong>Origin:</strong> started in 2009 as a Hadoop subproject because Thrift didn't fit Hadoop's use cases. <span class="pg">p. 118</span></li>
+  <li><strong>Two schema languages:</strong> Avro IDL for humans, and a JSON-based form that machines read more easily. Example IDL: <code>record Person { string userName; union { null, long } favoriteNumber = null; array&lt;string&gt; interests; }</code>. <span class="pg">p. 118</span></li>
+  <li><strong>No tag numbers:</strong> the example record encodes to 32 bytes, the most compact so far. <span class="pg">p. 118</span></li>
+  <li><strong>Nothing identifies fields or types:</strong> values are concatenated. A string is a length prefix plus UTF-8 bytes; integers use the same variable-length encoding as CompactProtocol. <span class="pg">p. 119</span></li>
+  <li><strong>Decoding walks the schema:</strong> read fields in schema order, using the schema for each datatype. <span class="pg">p. 119</span></li>
+</ul>
+<div class="trap"><strong>The schema-mismatch trap:</strong> because the bytes carry no type information, data decodes correctly only if the reader knows the <em>exact</em> schema the writer used. A mismatch means garbage, which is why Avro needs schema resolution (next). <span class="pg">p. 119</span></div>
+
+<h3>The writer's schema and the reader's schema</h3>
+<ul>
+  <li><strong>Writer's schema:</strong> whatever schema version the encoding application knows, perhaps compiled into it. <span class="pg">p. 119</span></li>
+  <li><strong>Reader's schema:</strong> the schema the decoding application expects and its code relies on, perhaps generated at build time. <span class="pg">p. 120</span></li>
+  <li><strong>Key idea:</strong> the two only need to be <em>compatible</em>, not identical. On decode, the Avro library compares them side by side and translates from writer's to reader's schema, following rules set out in the Avro spec. <span class="pg">p. 120</span></li>
+  <li><strong>Field order doesn't matter:</strong> fields are matched by <em>name</em>. <span class="pg">p. 120</span></li>
+  <li><strong>Writer-only field:</strong> ignored. <strong>Reader-only field:</strong> filled with the default declared in the reader's schema. <span class="pg">p. 120</span></li>
+</ul>
+
+<figure>
+  <!-- canvas 800x290. ttl y36. writer box x20 w290 y56..244 (cx165); reader box x490 w290 (cx635).
+       writer rows y: 84 userName, 124 photoURL, 164 favoriteNumber, 204 interests (text baseline +5).
+       reader rows y: 104 userID, 144 interests, 184 favoriteNumber, 224 userName.
+       userName: M310 84 H450 V224 H488; favNum: M310 164 H380 V184 H488; interests: M310 204 H340 V144 H488.
+       note y276. -->
+  <svg viewBox="0 0 800 290" role="img" aria-label="Avro schema resolution between writer and reader">
+    <defs><marker id="c4a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <text class="ttl" x="165" y="36">WRITER'S SCHEMA</text>
+    <text class="ttl" x="635" y="36">READER'S SCHEMA</text>
+    <rect class="box" x="20" y="56" width="290" height="188" rx="8"/>
+    <rect class="box b" x="490" y="56" width="290" height="188" rx="8"/>
+    <text class="sub" x="165" y="89">string userName</text>
+    <text class="sub o" x="165" y="129">string photoURL (ignored)</text>
+    <text class="sub" x="165" y="169">union{null,long} favoriteNumber</text>
+    <text class="sub" x="165" y="209">array&lt;string&gt; interests</text>
+    <text class="sub o" x="635" y="109">long userID (default)</text>
+    <text class="sub" x="635" y="149">array&lt;string&gt; interests</text>
+    <text class="sub" x="635" y="189">union{null,int} favoriteNumber</text>
+    <text class="sub" x="635" y="229">string userName</text>
+    <path id="p4" class="w b" d="M310 84 H450 V224 H488" marker-end="url(#c4a4)"/>
+    <path class="w b" d="M310 164 H380 V184 H488" marker-end="url(#c4a4)"/>
+    <path class="w b" d="M310 204 H340 V144 H488" marker-end="url(#c4a4)"/>
+    <circle class="pulse" r="6"><animateMotion dur="2.2s" repeatCount="indefinite"><mpath href="#p4"/></animateMotion></circle>
+    <text class="sub b" x="400" y="276">fields matched by name, not position</text>
+  </svg>
+  <figcaption>Figure 4: The reader translates from the writer's schema. Field order can differ, a writer-only field (photoURL) is dropped, and a reader-only field (userID) gets the reader's default (after book Fig. 4-6).</figcaption>
+</figure>
+
+<h3>Schema evolution rules</h3>
+<ul>
+  <li><strong>Forward compatibility in Avro:</strong> new schema as writer, old schema as reader. <strong>Backward:</strong> new schema as reader, old as writer. <span class="pg">p. 120</span></li>
+  <li><strong>Golden rule:</strong> only add or remove fields that have a default value (like <code>favoriteNumber</code>'s default of null). A reader with the new schema fills in the default for records written without the field. <span class="pg">p. 120</span></li>
+  <li><strong>Add without default:</strong> new readers can't read old writers' data, which breaks backward compatibility. <strong>Remove without default:</strong> old readers can't read new data, which breaks forward compatibility. <span class="pg">p. 121</span></li>
+  <li><strong>Null is explicit:</strong> null isn't a default for every type. To allow it, use a union, e.g. <code>union { null, long, string } field;</code>. Null can be a default only if it is a union branch (precisely: the default must match the first branch). More verbose, but prevents bugs. <span class="pg">p. 121</span></li>
+  <li><strong>No optional/required markers:</strong> unions and defaults replace them. <span class="pg">p. 121</span></li>
+  <li><strong>Type changes:</strong> allowed if Avro can convert the type. <span class="pg">p. 121</span></li>
+  <li><strong>Renames via aliases:</strong> the reader's schema can list aliases to match an old writer's field names. Backward compatible but not forward. Adding a branch to a union is likewise backward but not forward compatible. <span class="pg">p. 121</span></li>
+</ul>
+
+<h3>But what is the writer's schema?</h3>
+<ul>
+  <li><strong>The question:</strong> how does a reader know which writer's schema encoded a given record? Sending the whole schema with each record would usually cost more than the data. <span class="pg">p. 121</span></li>
+  <li><strong>Large file of many records:</strong> common with Hadoop. Millions of records share one schema, so it goes once at the start of the file (Avro <em>object container files</em>). <span class="pg">p. 121</span></li>
+  <li><strong>Database of individually written records:</strong> records may use different schemas. Prefix each record with a version number and keep the list of schema versions in the database (Espresso does this). <span class="pg">p. 122</span></li>
+  <li><strong>Network connection:</strong> two processes negotiate the schema version at connection setup and use it for the connection's lifetime (the Avro RPC protocol). <span class="pg">p. 122</span></li>
+  <li><strong>Keep a schema database anyway:</strong> it documents your data and lets you check compatibility. A version can be an incrementing integer or a hash of the schema. <span class="pg">p. 122</span></li>
+</ul>
+<p class="flow">read record → extract version number → fetch that writer's schema from the DB → decode the rest with writer's + reader's schema <span class="pg">p. 122</span></p>
+
+<h3>Dynamically generated schemas</h3>
+<ul>
+  <li><strong>Why no tags matters:</strong> Avro suits schemas generated by a program. <span class="pg">p. 122</span></li>
+  <li><strong>Example, DB dump:</strong> generate one Avro record schema per table, one field per column (column name = field name), and dump to an object container file. <span class="pg">p. 122</span></li>
+  <li><strong>When the DB schema changes:</strong> just regenerate the Avro schema on each export. Since fields match by name, old readers can still resolve the updated writer's schema. <span class="pg">p. 122</span></li>
+  <li><strong>With Thrift/Protobuf:</strong> tags would likely be assigned by hand, an administrator would update the column→tag mapping on every change, and automation would have to avoid ever reusing a tag. Dynamic schemas weren't a design goal there; they were for Avro. <span class="pg">p. 123</span></li>
+</ul>
+
+<h3>Code generation and dynamically typed languages</h3>
+<ul>
+  <li><strong>Static languages benefit:</strong> generated code in Java, C++ or C# gives efficient in-memory structures, type checking and IDE autocompletion. <span class="pg">p. 123</span></li>
+  <li><strong>Dynamic languages don't:</strong> JavaScript, Ruby and Python have no compile-time checker to satisfy, and an explicit compile step is often frowned on. For dynamically generated schemas, codegen just gets in the way. <span class="pg">p. 123</span></li>
+  <li><strong>Avro's codegen is optional:</strong> an object container file embeds the writer's schema, so it is self-describing and can be opened like a JSON file. In Apache Pig you can analyze Avro files without thinking about schemas. <span class="pg">p. 123</span></li>
+</ul>
+
+<div class="tbl"><table>
+  <tr><th>Aspect</th><th>Thrift / Protocol Buffers</th><th>Avro</th></tr>
+  <tr><td>Field identity</td><td>Tag number in schema and data</td><td>Field name, resolved between writer's and reader's schema</td></tr>
+  <tr><td>Add a field</td><td>New tag; must be optional or have a default</td><td>Must have a default</td></tr>
+  <tr><td>Remove a field</td><td>Only optional ones; never reuse the tag</td><td>Must have had a default</td></tr>
+  <tr><td>Rename a field</td><td>Free (names not in data)</td><td>Reader aliases; backward only</td></tr>
+  <tr><td>Nullability</td><td>optional / required markers</td><td>Union with null; defaults</td></tr>
+  <tr><td>Code generation</td><td>Central to the design</td><td>Optional</td></tr>
+  <tr class="hl"><td>Generated schemas (e.g. DB dump)</td><td>Tags must be managed by hand</td><td>Natural fit ★</td></tr>
+</table></div>
+<p class="note">Synthesized from <span class="pg">pp. 116–123</span>.</p>
+
+<!-- ============================================================ -->
+<h2 id="s6">6. The merits of schemas</h2>
+<ul>
+  <li><strong>Simpler schema languages:</strong> Protobuf, Thrift and Avro schemas are far simpler than XML Schema or JSON Schema (which can express rules like regex matches or integer ranges), so they are easier to implement and support many languages. <span class="pg">p. 123</span></li>
+  <li><strong>Old idea, ASN.1:</strong> standardized in 1984, used for network protocols; its DER encoding still encodes X.509 (SSL) certificates. It evolves via tag numbers too, but it is complex and badly documented, so it is a poor choice for new apps. <span class="pg">p. 124</span></li>
+  <li><strong>Proprietary binary protocols:</strong> most relational databases have their own schema-based wire protocol, decoded by vendor drivers (ODBC, JDBC). <span class="pg">p. 124</span></li>
+</ul>
+<ol>
+  <li><strong>More compact:</strong> field names are omitted, unlike the "binary JSON" variants. <span class="pg">p. 124</span></li>
+  <li><strong>Documentation that can't rot:</strong> the schema is required for decoding, so it is always current. <span class="pg">p. 124</span></li>
+  <li><strong>Pre-deployment checks:</strong> a schema database lets you verify forward and backward compatibility before deploying. <span class="pg">p. 124</span></li>
+  <li><strong>Compile-time type checking:</strong> generated code helps users of statically typed languages. <span class="pg">p. 124</span></li>
+</ol>
+<ul>
+  <li><strong>Bottom line:</strong> schema evolution gives the flexibility of schemaless/schema-on-read JSON databases, with better guarantees and tooling. <span class="pg">p. 124</span></li>
+</ul>
+
+<div class="tbl"><table>
+  <tr><th>Format family</th><th>Schema</th><th>Example record</th><th>Strengths</th><th>Weaknesses</th></tr>
+  <tr><td>Language-specific (Serializable, pickle, Marshal) <span class="pg">pp. 109–110</span></td><td>Implicit in classes</td><td>—</td><td>Minimal code</td><td>One language, security holes, poor versioning and efficiency</td></tr>
+  <tr><td>JSON / XML / CSV <span class="pg">pp. 110–111</span></td><td>Optional (CSV: none)</td><td>JSON: 81 bytes</td><td>Universal, readable, good for inter-org exchange</td><td>Number and binary ambiguity; verbose</td></tr>
+  <tr><td>Binary JSON (MessagePack…) <span class="pg">pp. 111–112</span></td><td>None</td><td>66 bytes</td><td>Slightly smaller, some extra types</td><td>Field names still in every record; unreadable</td></tr>
+  <tr><td>Thrift / Protobuf <span class="pg">pp. 113–117</span></td><td>Required, with tags</td><td>59 / 34 / 33 bytes</td><td>Compact, clear evolution rules, codegen</td><td>Needs decoding to read; tags managed by hand</td></tr>
+  <tr class="hl"><td>Avro <span class="pg">pp. 118–123</span></td><td>Required, no tags</td><td>32 bytes</td><td>Most compact; dynamic schemas; optional codegen</td><td>Reader must obtain the writer's schema</td></tr>
+</table></div>
+<p class="note">Note: highlighting Avro reflects its compactness and fit for generated schemas in this chapter; the summary treats Thrift, Protobuf and Avro together as the schema-driven option. <span class="pg">p. 135</span></p>
+
+<!-- ============================================================ -->
+<h2 id="s7">7. Modes of dataflow: through databases</h2>
+<ul>
+  <li><strong>Compatibility is a relationship:</strong> between the process that encodes data and the process that decodes it. Who plays those roles depends on how data flows. <span class="pg">pp. 124–125</span></li>
+  <li><strong>Three common modes:</strong> via databases, via service calls (REST and RPC), and via asynchronous message passing. <span class="pg">p. 125</span></li>
+</ul>
+
+<figure>
+  <!-- canvas 800x316. Row1 ttl y22, boxes y34..90 (cy62; lbl 59, sub 78). x20 w180, x310 w180, x600 w180.
+       arrows y62 200->308, 490->598; labels y54 at 255 / 545.
+       Row2 ttl y128, boxes y140..196 (cy168; lbl 165, sub 184): client x20, server x600.
+       request M200 156 H598 label (400,148); response M600 182 H202 label (400,200).
+       Row3 ttl y236, boxes y248..304 (cy276; lbl 273, sub 292). arrows y276, labels y268. -->
+  <svg viewBox="0 0 800 316" role="img" aria-label="Three modes of dataflow">
+    <defs><marker id="c4a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <text class="ttl" x="400" y="22">VIA A DATABASE</text>
+    <rect class="box" x="20" y="34" width="180" height="56" rx="8"/><text class="lbl" x="110" y="59">Writer process</text><text class="sub" x="110" y="78">encodes</text>
+    <rect class="box" x="310" y="34" width="180" height="56" rx="8"/><text class="lbl" x="400" y="59">Database</text><text class="sub" x="400" y="78">stored bytes</text>
+    <rect class="box" x="600" y="34" width="180" height="56" rx="8"/><text class="lbl" x="690" y="59">Reader process</text><text class="sub" x="690" y="78">decodes, later</text>
+    <path class="w" d="M200 62 H308" marker-end="url(#c4a5)"/><text class="sub" x="255" y="54">write</text>
+    <path class="w" d="M490 62 H598" marker-end="url(#c4a5)"/><text class="sub" x="545" y="54">read</text>
+
+    <text class="ttl" x="400" y="128">VIA A SERVICE CALL (REST / RPC)</text>
+    <rect class="box" x="20" y="140" width="180" height="56" rx="8"/><text class="lbl" x="110" y="165">Client</text><text class="sub" x="110" y="184">encodes request</text>
+    <rect class="box" x="600" y="140" width="180" height="56" rx="8"/><text class="lbl" x="690" y="165">Server</text><text class="sub" x="690" y="184">decodes, replies</text>
+    <path class="w" d="M200 156 H598" marker-end="url(#c4a5)"/><text class="sub" x="400" y="148">request</text>
+    <path class="w" d="M600 182 H202" marker-end="url(#c4a5)"/><text class="sub" x="400" y="200">response</text>
+
+    <text class="ttl" x="400" y="236">VIA A MESSAGE BROKER</text>
+    <rect class="box" x="20" y="248" width="180" height="56" rx="8"/><text class="lbl" x="110" y="273">Producer</text><text class="sub" x="110" y="292">encodes message</text>
+    <rect class="box b" x="310" y="248" width="180" height="56" rx="8"/><text class="lbl" x="400" y="273">Message broker</text><text class="sub b" x="400" y="292">queue / topic</text>
+    <rect class="box" x="600" y="248" width="180" height="56" rx="8"/><text class="lbl" x="690" y="273">Consumer(s)</text><text class="sub" x="690" y="292">decode message</text>
+    <path id="p6" class="w b" d="M200 276 H308" marker-end="url(#c4a5)"/><text class="sub b" x="255" y="268">publish</text>
+    <path class="w b" d="M490 276 H598" marker-end="url(#c4a5)"/><text class="sub b" x="545" y="268">deliver</text>
+    <circle class="pulse" r="6"><animateMotion dur="1.4s" repeatCount="indefinite"><mpath href="#p6"/></animateMotion></circle>
+  </svg>
+  <figcaption>Figure 5: Who encodes and who decodes in each mode. A database is a message to your future self; a service is a synchronous request/response; a broker sits in between, buffering one-way messages (my diagram of the three modes, pp. 125–133).</figcaption>
+</figure>
+
+<h3>Data flow through databases</h3>
+<ul>
+  <li><strong>Roles:</strong> the writing process encodes and the reading process decodes. With one process, storing data is like sending a message to your future self. <span class="pg">p. 125</span></li>
+  <li><strong>Backward compatibility needed:</strong> otherwise your future self can't decode what you wrote earlier. <span class="pg">p. 125</span></li>
+  <li><strong>Forward compatibility often needed too:</strong> several processes (different apps, or instances of one service) share the DB. During a rolling upgrade, newer code may write a value that older code then reads. <span class="pg">p. 125</span></li>
+  <li><strong>The extra snag:</strong> when old code reads, updates and rewrites a record that newer code extended, it should usually leave the unknown new field untouched. The formats above support that, but the application can still lose it. <span class="pg">pp. 125–126</span></li>
+</ul>
+
+<figure>
+  <!-- canvas 800x236. Row1 ttl y26; boxes y40..100 (cy70; lbl 66, sub 86): x20 w180, x310 w180, x600 w180.
+       arrows y70: 200->308 "decode" (254,62); 490->598 "re-encode" (544,62) orange.
+       Row2 ttl y146; boxes y160..220 (cy190; lbl 186, sub 206); arrows y190 blue, labels y182. -->
+  <svg viewBox="0 0 800 236" role="img" aria-label="Old code drops an unknown field when rewriting a record">
+    <defs><marker id="c4a6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <text class="ttl" x="400" y="26">NAIVE: DECODE TO MODEL OBJECT, RE-ENCODE</text>
+    <rect class="box" x="20" y="40" width="180" height="60" rx="8"/><text class="lbl" x="110" y="66">Record in DB</text><text class="sub" x="110" y="86">photoURL: http://…</text>
+    <rect class="box o" x="310" y="40" width="180" height="60" rx="8"/><text class="lbl" x="400" y="66">Old code</text><text class="sub o" x="400" y="86">model lacks photoURL</text>
+    <rect class="box o" x="600" y="40" width="180" height="60" rx="8"/><text class="lbl" x="690" y="66">Record written</text><text class="sub o" x="690" y="86">photoURL is gone</text>
+    <path class="w" d="M200 70 H308" marker-end="url(#c4a6)"/><text class="sub" x="254" y="62">decode</text>
+    <path class="w o" d="M490 70 H598" marker-end="url(#c4a6)"/><text class="sub o" x="544" y="62">re-encode</text>
+
+    <text class="ttl" x="400" y="146">CAREFUL: PRESERVE UNKNOWN FIELDS</text>
+    <rect class="box" x="20" y="160" width="180" height="60" rx="8"/><text class="lbl" x="110" y="186">Record in DB</text><text class="sub" x="110" y="206">photoURL: http://…</text>
+    <rect class="box b" x="310" y="160" width="180" height="60" rx="8"/><text class="lbl" x="400" y="186">Old code</text><text class="sub b" x="400" y="206">keeps unknown fields</text>
+    <rect class="box b" x="600" y="160" width="180" height="60" rx="8"/><text class="lbl" x="690" y="186">Record written</text><text class="sub b" x="690" y="206">photoURL kept</text>
+    <path class="w b" d="M200 190 H308" marker-end="url(#c4a6)"/><text class="sub b" x="254" y="182">decode</text>
+    <path class="w b" d="M490 190 H598" marker-end="url(#c4a6)"/><text class="sub b" x="544" y="182">re-encode</text>
+  </svg>
+  <figcaption>Figure 6: Old code sets favoriteNumber to 42 and writes the record back. If it went through a model class that has no photoURL, the new field silently disappears (after book Fig. 4-7).</figcaption>
+</figure>
+<div class="trap"><strong>The lost-unknown-field trap:</strong> decoding a DB value into application model objects and re-encoding them can drop fields the old code doesn't know about. The fix isn't hard; you just have to be aware of it. <span class="pg">p. 126</span></div>
+
+<h3>Different values written at different times</h3>
+<ul>
+  <li><strong>Mixed ages:</strong> any value can be updated at any time, so one database holds values written five milliseconds ago and five years ago. <span class="pg">p. 126</span></li>
+  <li><strong>Data outlives code:</strong> a new app version can fully replace the old one within minutes, but five-year-old data stays in its original encoding unless explicitly rewritten. <span class="pg">p. 126</span></li>
+  <li><strong>Migrations are expensive:</strong> rewriting a large dataset is avoided where possible. Most relational DBs can add a column with a null default without rewriting rows, filling in nulls when old rows are read (MySQL often rewrites the table anyway). <span class="pg">pp. 126–127</span></li>
+  <li><strong>Espresso:</strong> LinkedIn's document DB stores Avro and uses Avro's evolution rules. <span class="pg">p. 127</span></li>
+  <li><strong>The illusion:</strong> schema evolution makes the whole DB look as if it used one schema, though storage holds many historical versions. <span class="pg">p. 127</span></li>
+</ul>
+
+<h3>Archival storage</h3>
+<ul>
+  <li><strong>Snapshots and dumps:</strong> for backups or loading a data warehouse, the dump is usually encoded with the <em>latest</em> schema, even if the source mixes versions. You're copying anyway, so encode consistently. <span class="pg">p. 127</span></li>
+  <li><strong>Good formats:</strong> the dump is written once and then immutable, so Avro object container files fit well, as does a column-oriented format like Parquet for analytics. <span class="pg">p. 127</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s8">8. Dataflow through services: REST and RPC</h2>
+<ul>
+  <li><strong>Clients and servers:</strong> servers expose an API over the network (a <em>service</em>), and clients connect and send requests. <span class="pg">p. 127</span></li>
+  <li><strong>The web as the example:</strong> browsers GET HTML, CSS, JavaScript and images and POST data, using standards (HTTP, URLs, SSL/TLS, HTML) that let any browser reach any site. <span class="pg">p. 127</span></li>
+  <li><strong>Other clients:</strong> native mobile and desktop apps, and client-side JavaScript using <code>XMLHttpRequest</code> (Ajax). Responses are then data such as JSON, and the API on top of HTTP is application-specific. <span class="pg">pp. 127–128</span></li>
+  <li><strong>Servers as clients:</strong> a web app server is a client of its database. Splitting an application into services by functionality is service-oriented architecture (SOA), now refined as <em>microservices</em>. <span class="pg">p. 128</span></li>
+  <li><strong>Independent deployability:</strong> each service is owned by one team that releases often without coordinating. Old and new servers and clients will coexist, so encodings must be compatible across API versions. <span class="pg">p. 128</span></li>
+</ul>
+
+<h3>Web services</h3>
+<ul>
+  <li><strong>Definition:</strong> a service spoken to over HTTP. A slight misnomer, since it isn't only used on the web. <span class="pg">p. 128</span></li>
+  <li><strong>Context 1:</strong> a client app on a user's device calling a service over the public internet. <span class="pg">p. 128</span></li>
+  <li><strong>Context 2:</strong> one service calling another in the same organization, often the same datacenter (software for this is sometimes called <em>middleware</em>). <span class="pg">p. 128</span></li>
+  <li><strong>Context 3:</strong> one service calling another organization's service over the internet, e.g. public APIs, credit card processing, OAuth. <span class="pg">p. 128</span></li>
+  <li><strong>REST:</strong> a design philosophy, not a protocol, built on HTTP principles: simple formats, URLs for resources, HTTP features for caching, auth and content negotiation. Gaining ground for cross-organization integration and tied to microservices. Such APIs are <em>RESTful</em>. <span class="pg">p. 129</span></li>
+  <li><strong>SOAP:</strong> an XML protocol that aims to be HTTP-independent and avoids most HTTP features, adding a sprawling set of WS-* standards. APIs are described in WSDL, which enables code generation. <span class="pg">p. 129</span></li>
+  <li><strong>SOAP's drawbacks:</strong> WSDL isn't human-readable and messages are hard to build by hand, so users depend on tools, codegen and IDEs. Languages that vendors don't support are hard to integrate, and interoperability between vendors is often poor. Still used in large enterprises, but out of favor in smaller companies. <span class="pg">p. 129</span></li>
+  <li><strong>Side notes:</strong> Swagger is the RESTful counterpart of WSDL. HATEOAS divides even the REST camp. SOAP isn't required for SOA. <span class="pg">p. 129</span></li>
+</ul>
+
+<h3>The problems with remote procedure calls (RPCs)</h3>
+<ul>
+  <li><strong>A long, troubled lineage:</strong> EJB and Java RMI are Java-only, DCOM is Microsoft-only, and CORBA is very complex with no backward or forward compatibility. <span class="pg">pp. 129–130</span></li>
+  <li><strong>RPC idea (since the 1970s):</strong> make a remote request look like a local function call, called <em>location transparency</em>. The author calls this fundamentally flawed. <span class="pg">p. 130</span></li>
+</ul>
+<div class="tbl"><table>
+  <tr><th>Local function call</th><th>Network request</th></tr>
+  <tr><td>Predictable; outcome depends only on your parameters</td><td>Unpredictable: request or response can be lost, remote side slow or down; you must plan for retries <span class="pg">p. 130</span></td></tr>
+  <tr><td>Returns, throws, or never returns</td><td>Can also time out with no result, and you can't tell whether the request got through <span class="pg">p. 130</span></td></tr>
+  <tr><td>Calling twice is your choice</td><td>Retrying may repeat an action whose response was lost, unless the protocol has deduplication (idempotence) <span class="pg">p. 130</span></td></tr>
+  <tr><td>Roughly constant time</td><td>Much slower and wildly variable: under 1 ms on a good day, many seconds when congested <span class="pg">p. 130</span></td></tr>
+  <tr><td>Pass pointers to local objects</td><td>All parameters must be encoded into bytes; fine for primitives, awkward for large objects <span class="pg">p. 130</span></td></tr>
+  <tr><td>One language, one type system</td><td>Framework must translate types between languages (e.g. JavaScript and numbers above 2<sup>53</sup>) <span class="pg">pp. 130–131</span></td></tr>
+</table></div>
+<div class="trap"><strong>The location-transparency trap:</strong> a remote service is a fundamentally different thing from a local object, so there's no point making it look like one. Part of REST's appeal is that it doesn't hide that it is a network protocol (though people still build RPC libraries on top of it). <span class="pg">p. 131</span></div>
+
+<h3>Current directions for RPC</h3>
+<ul>
+  <li><strong>RPC isn't going away:</strong> Thrift and Avro include RPC, gRPC uses Protocol Buffers, Finagle uses Thrift, and Rest.li uses JSON over HTTP. <span class="pg">p. 131</span></li>
+  <li><strong>More honest about the network:</strong> Finagle and Rest.li use <em>futures</em> (promises) for async actions that may fail, which also simplifies parallel calls to several services. gRPC supports <em>streams</em> of requests and responses. <span class="pg">p. 131</span></li>
+  <li><strong>Service discovery:</strong> some frameworks help clients find a service's IP address and port (more in "Request routing", p. 205). <span class="pg">p. 131</span></li>
+  <li><strong>Performance vs ecosystem:</strong> custom binary RPC can beat JSON over REST. But REST is easy to experiment with and debug (browser, curl, no codegen), is supported everywhere, and has a vast tool ecosystem (caches, load balancers, proxies, firewalls, monitoring, testing). <span class="pg">p. 131</span></li>
+</ul>
+<div class="tbl"><table>
+  <tr><th>Style</th><th>Typical use</th><th>Pros</th><th>Cons</th></tr>
+  <tr class="hl"><td>REST (JSON over HTTP) <span class="pg">pp. 129, 131</span></td><td>Public APIs (predominant)</td><td>Easy debugging, universal support, huge tool ecosystem</td><td>Usually slower than binary RPC</td></tr>
+  <tr><td>RPC frameworks (gRPC, Thrift, Avro RPC, Finagle, Rest.li) <span class="pg">p. 131</span></td><td>Services in one organization, often one datacenter</td><td>Binary encodings perform better; futures, streams, discovery</td><td>Location-transparency illusion; needs codegen and tooling</td></tr>
+  <tr><td>SOAP / WSDL <span class="pg">p. 129</span></td><td>Large enterprises</td><td>Codegen for statically typed languages</td><td>Complex, tool-dependent, interop problems</td></tr>
+</table></div>
+
+<h3>Data encoding and evolution for RPC</h3>
+<ul>
+  <li><strong>Simplifying assumption:</strong> unlike databases, you can assume all servers are updated first and all clients second. So you need <strong>backward compatibility on requests</strong> and <strong>forward compatibility on responses</strong>. <span class="pg">pp. 131–132</span></li>
+  <li><strong>Inherited from the encoding:</strong> Thrift, gRPC (Protobuf) and Avro RPC follow their format's rules. SOAP uses XML Schemas, which can evolve but have subtle pitfalls. <span class="pg">p. 132</span></li>
+  <li><strong>RESTful conventions:</strong> JSON responses (no formal schema); JSON or URI/form-encoded requests. Adding optional request parameters or new response fields usually counts as compatible. <span class="pg">p. 132</span></li>
+  <li><strong>Can't force clients:</strong> across organizations, a provider can't make clients upgrade, so compatibility may be needed indefinitely, and breaking changes often mean running several API versions side by side. <span class="pg">p. 132</span></li>
+  <li><strong>API versioning, no consensus:</strong> version in the URL, or in the HTTP <code>Accept</code> header, or (with API keys) store each client's chosen version on the server and let them change it in an admin interface. <span class="pg">p. 132</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s9">9. Message-passing dataflow</h2>
+<ul>
+  <li><strong>Between RPC and databases:</strong> like RPC, a message reaches another process with low latency. Like a database, it goes through an intermediary, the <em>message broker</em> (message queue, message-oriented middleware), which stores it temporarily. <span class="pg">pp. 132–133</span></li>
+  <li><strong>Advantage 1, buffer:</strong> absorbs messages when the recipient is down or overloaded, improving reliability. <span class="pg">p. 133</span></li>
+  <li><strong>Advantage 2, redelivery:</strong> re-sends to a process that crashed, so messages aren't lost. <span class="pg">p. 133</span></li>
+  <li><strong>Advantage 3, no addressing:</strong> the sender needn't know the recipient's IP and port, which helps in clouds where VMs come and go. <span class="pg">p. 133</span></li>
+  <li><strong>Advantage 4, fan-out:</strong> one message can reach several recipients. <span class="pg">p. 133</span></li>
+  <li><strong>Advantage 5, decoupling:</strong> the sender publishes without caring who consumes. <span class="pg">p. 133</span></li>
+  <li><strong>One-way and asynchronous:</strong> the sender usually expects no reply (any reply goes on a separate channel) and doesn't wait for delivery: send and forget. <span class="pg">p. 133</span></li>
+</ul>
+
+<h3>Message brokers</h3>
+<ul>
+  <li><strong>Landscape:</strong> once dominated by commercial products (TIBCO, IBM WebSphere, webMethods); now open source RabbitMQ, ActiveMQ, HornetQ, NATS and Apache Kafka are popular (compared in Ch. 11). <span class="pg">p. 133</span></li>
+  <li><strong>General pattern:</strong> a process sends to a named <em>queue</em> or <em>topic</em>; the broker delivers to one or more consumers or subscribers. Many producers and consumers can share a topic. <span class="pg">p. 133</span></li>
+  <li><strong>Chaining and replies:</strong> a topic is one-way, but a consumer can publish to another topic, or to a reply queue read by the original sender, giving RPC-like request/response. <span class="pg">p. 133</span></li>
+  <li><strong>Any encoding:</strong> a message is bytes plus metadata. With backward and forward compatible encoding, publishers and consumers can change and deploy independently, in any order. <span class="pg">pp. 133–134</span></li>
+</ul>
+<p class="flow">producer → named queue/topic → broker stores temporarily → delivers to consumer(s)/subscriber(s) → (optional) reply via another topic or reply queue <span class="pg">p. 133</span></p>
+<div class="trap"><strong>The republishing trap:</strong> a consumer that re-publishes messages to another topic may drop unknown fields, the same problem as old code rewriting a database record (Fig. 4-7). <span class="pg">p. 134</span></div>
+
+<h3>Distributed actor frameworks</h3>
+<ul>
+  <li><strong>Actor model:</strong> a single-process concurrency model. Logic lives in actors that exchange asynchronous messages instead of sharing threads (avoiding races, locking, deadlock). Delivery isn't guaranteed. Each actor handles one message at a time and is scheduled independently. <span class="pg">p. 134</span></li>
+  <li><strong>Distributed actors:</strong> the same messaging works across nodes; remote messages are transparently encoded, sent and decoded. <span class="pg">p. 134</span></li>
+  <li><strong>Location transparency fits better here:</strong> the actor model already assumes messages can be lost locally, so local and remote differ less fundamentally than with RPC (latency is still higher). <span class="pg">p. 134</span></li>
+  <li><strong>Broker + actors in one:</strong> a distributed actor framework integrates both, but rolling upgrades still need forward and backward compatibility, since messages flow between new and old nodes in both directions. <span class="pg">p. 134</span></li>
+</ul>
+<div class="tbl"><table>
+  <tr><th>Framework</th><th>Default encoding</th><th>Rolling upgrades?</th></tr>
+  <tr class="hl"><td>Akka <span class="pg">p. 134</span></td><td>Java built-in serialization (no compatibility)</td><td>Yes, if you swap in something like Protocol Buffers</td></tr>
+  <tr><td>Orleans <span class="pg">p. 134</span></td><td>Custom format without rolling-upgrade support</td><td>No: stand up a new cluster, move traffic, shut the old one down (custom serialization plugins possible)</td></tr>
+  <tr><td>Erlang OTP <span class="pg">p. 135</span></td><td>Record schemas surprisingly hard to change</td><td>Possible but needs careful planning; the experimental maps type (R17, 2014) may help</td></tr>
+</table></div>
+<p class="flow">Orleans upgrade: set up new cluster → move traffic from old to new → shut down old cluster <span class="pg">p. 134</span></p>
+
+<div class="tbl"><table>
+  <tr><th>Dataflow mode</th><th>Encodes / decodes</th><th>Compatibility needed</th><th>Watch out for</th></tr>
+  <tr><td>Database <span class="pg">pp. 125–127</span></td><td>Writer encodes, reader decodes (maybe years later)</td><td>Backward (future self) and forward (rolling upgrades)</td><td>Data outlives code; losing unknown fields</td></tr>
+  <tr><td>Services: REST/RPC <span class="pg">pp. 131–132</span></td><td>Client encodes request, server decodes it and encodes a response</td><td>Backward on requests, forward on responses</td><td>Clients you can't upgrade; API versioning</td></tr>
+  <tr><td>Message passing <span class="pg">pp. 133–135</span></td><td>Sender encodes, recipient decodes</td><td>Both, to deploy in any order</td><td>Republishing drops fields; actor defaults</td></tr>
+</table></div>
+
+<!-- ============================================================ -->
+<h2 id="s10">10. Summary</h2>
+<ul>
+  <li><strong>Encoding shapes architecture:</strong> its details affect not just efficiency but how you can deploy applications. <span class="pg">p. 135</span></li>
+  <li><strong>Rolling upgrades are the driver:</strong> no downtime (so frequent small releases) and less risk (faulty releases caught and rolled back before most users notice). That is evolvability. <span class="pg">p. 135</span></li>
+  <li><strong>Assume mixed versions:</strong> all data in the system must be backward and forward compatible. <span class="pg">p. 135</span></li>
+  <li><strong>Formats recap:</strong> language-specific encodings are single-language and often incompatible; text formats depend on how you use them and are vague about numbers and binary strings; schema-driven binary formats are compact with clear compatibility semantics, but must be decoded before a human can read them. <span class="pg">p. 135</span></li>
+  <li><strong>Dataflow recap:</strong> databases, RPC/REST and async message passing (brokers or actors). With some care, compatibility and rolling upgrades are quite achievable. <span class="pg">p. 136</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s11">11. Key terminology</h2>
+<dl class="terms">
+  <dt>Rolling upgrade (staged rollout) <span class="pg">p. 108</span></dt><dd>Deploying a new version to a few nodes at a time without downtime.</dd>
+  <dt>Backward compatibility <span class="pg">p. 108</span></dt><dd>New code can read data written by old code.</dd>
+  <dt>Forward compatibility <span class="pg">p. 108</span></dt><dd>Old code can read data written by new code (ignoring additions).</dd>
+  <dt>Encoding / decoding <span class="pg">p. 109</span></dt><dd>In-memory structures to bytes and back; also serialization/marshalling and parsing/deserialization/unmarshalling.</dd>
+  <dt>Binary JSON variants <span class="pg">p. 111</span></dt><dd>MessagePack, BSON and others: binary but schemaless, so field names stay in the data.</dd>
+  <dt>IDL <span class="pg">p. 113</span></dt><dd>Interface definition language used to write Thrift/Protobuf (and Avro IDL) schemas.</dd>
+  <dt>Field tag <span class="pg">p. 115</span></dt><dd>A number that stands in for a field name in Thrift/Protobuf encodings; must never change or be reused.</dd>
+  <dt>Variable-length integer <span class="pg">p. 115</span></dt><dd>Integer encoding where small numbers take fewer bytes; the top bit marks continuation.</dd>
+  <dt>Schema evolution <span class="pg">p. 116</span></dt><dd>Changing schemas over time while keeping compatibility.</dd>
+  <dt>repeated <span class="pg">p. 117</span></dt><dd>Protobuf marker for a multi-valued field: the tag appears several times.</dd>
+  <dt>Writer's schema / reader's schema <span class="pg">pp. 119–120</span></dt><dd>Avro's encoding-time and decoding-time schemas, resolved by field name.</dd>
+  <dt>Union type / default value <span class="pg">pp. 120–121</span></dt><dd>Avro's mechanism for nullability and safe field addition/removal.</dd>
+  <dt>Object container file <span class="pg">p. 121</span></dt><dd>Avro file format that stores the writer's schema once at the start.</dd>
+  <dt>ASN.1 / DER <span class="pg">p. 124</span></dt><dd>A 1984 schema language using tag numbers; DER encodes X.509 certificates.</dd>
+  <dt>Data outlives code <span class="pg">p. 126</span></dt><dd>Old data stays in old encodings long after the code that wrote it is replaced.</dd>
+  <dt>Service / SOA / microservices <span class="pg">pp. 127–128</span></dt><dd>An API exposed by a server; architectures built from independently deployable services.</dd>
+  <dt>Web service, REST, SOAP, WSDL, Swagger <span class="pg">pp. 128–129</span></dt><dd>HTTP-based services; REST is a philosophy built on HTTP, SOAP an XML protocol described by WSDL; Swagger documents RESTful APIs.</dd>
+  <dt>RPC / location transparency <span class="pg">p. 130</span></dt><dd>Making a remote call look like a local one, which the author argues is flawed.</dd>
+  <dt>Idempotence <span class="pg">p. 130</span></dt><dd>Deduplication so a retried request isn't performed twice.</dd>
+  <dt>Futures (promises), streams, service discovery <span class="pg">p. 131</span></dt><dd>Features of newer RPC frameworks that acknowledge the network.</dd>
+  <dt>Message broker (queue, topic) <span class="pg">pp. 132–133</span></dt><dd>Intermediary that stores messages temporarily and delivers them to consumers.</dd>
+  <dt>Actor model / distributed actor framework <span class="pg">p. 134</span></dt><dd>Concurrency by message-passing actors, extended across nodes (Akka, Orleans, Erlang OTP).</dd>
+</dl>
+
+<!-- ============================================================ -->
+<h2 id="s12">12. Self-check</h2>
+<details><summary>Why is forward compatibility usually harder than backward compatibility?</summary>The author of new code knows the old format and can handle it explicitly. Old code, by contrast, has to cope with additions it has never seen by ignoring them. <span class="pg">p. 108</span></details>
+<details><summary>Give three reasons not to persist data with Java's built-in serialization.</summary>It ties the data to one language, decoding arbitrary classes is a security risk, and versioning and efficiency are afterthoughts (Java's is notably slow and bloated). <span class="pg">pp. 109–110</span></details>
+<details><summary>Why does MessagePack save so little space over JSON (66 vs 81 bytes)?</summary>Without a schema it still has to include every field name in each record. <span class="pg">pp. 111–112</span></details>
+<details><summary>In Protobuf, what can you change freely, and what never?</summary>You can rename fields, since names aren't in the data. You can never change a field's tag or reuse a removed field's tag. <span class="pg">pp. 116–117</span></details>
+<details><summary>Why must fields added later be optional (or have a default)?</summary>New code reading old records would fail a required check, because old code never wrote that field, which breaks backward compatibility. <span class="pg">p. 117</span></details>
+<details><summary>How does old code skip a field tag it doesn't recognize?</summary>The datatype annotation tells the parser how many bytes to skip. <span class="pg">p. 117</span></details>
+<details><summary>Avro bytes contain no field tags or types. How can a reader decode them after the schema changes?</summary>It resolves the writer's schema against its own reader's schema, matching by field name, ignoring writer-only fields and filling reader-only fields with defaults. <span class="pg">pp. 119–120</span></details>
+<details><summary>Name three ways an Avro reader can learn the writer's schema.</summary>From the header of an object container file, from a version number prefixed to each DB record (looked up in a schema registry), or by negotiation at network connection setup. <span class="pg">pp. 121–122</span></details>
+<details><summary>Why is Avro a better fit than Protobuf for exporting a database whose tables keep changing?</summary>A schema can be generated from each table on every export with no tags to manage; fields match by name. Protobuf would need tags assigned by hand without reuse. <span class="pg">pp. 122–123</span></details>
+<details><summary>An old service instance updates a record written by a newer version. What can go wrong?</summary>If it decodes into model objects that lack a new field and re-encodes them, that field is lost. It should preserve unknown fields. <span class="pg">pp. 125–126</span></details>
+<details><summary>Why does RPC only need backward compatibility on requests and forward compatibility on responses?</summary>You can assume servers are upgraded before clients, so new servers read old requests, and old clients read new responses. <span class="pg">pp. 131–132</span></details>
+<details><summary>List the advantages of a message broker over direct RPC.</summary>It buffers for unavailable recipients, redelivers after crashes, hides addresses, fans out to several recipients, and decouples senders from consumers. <span class="pg">p. 133</span></details>
+
+<!-- ============================================================ -->
+<h2 id="quiz">Quiz</h2>
+<p class="note">58 questions covering every section. Choose Quick (10 random) or Full. Pick an answer to see the explanation and page.</p>
+<div class="quiz" data-src="quiz-data" data-id="ch04"></div>
+<script type="application/json" id="quiz-data">[
+  {"section": "Why encodings must evolve", "q": "During a rolling upgrade, newly deployed nodes must read records that not-yet-upgraded nodes wrote earlier. Which property makes this work?", "options": ["Forward compatibility", "Backward compatibility", "Schema-on-read, which makes compatibility unnecessary", "Location transparency"], "answer": 1, "explain": "Backward compatibility means newer code can read data written by older code. Forward compatibility is the reverse direction.", "page": "p. 108"},
+  {"section": "Why encodings must evolve", "q": "You ship a new mobile app version that sends an extra field to your backend. Why must the data format stay readable by app versions that are months old?", "options": ["Users may not install the update for a long time, so old client code keeps running", "App stores reject updates that change data formats", "Rolling upgrades of servers always take months", "Old clients automatically download the new schema"], "answer": 0, "explain": "With client-side applications you depend on users to install updates, so old and new code coexist for a long time.", "page": "p. 108"},
+  {"section": "Why encodings must evolve", "q": "Which statement correctly contrasts a relational database with a schema-on-read (\"schemaless\") database?", "options": ["A relational DB can hold several schemas at once; a schemaless DB holds exactly one", "Both enforce a single schema, but schemaless DBs migrate it automatically", "A relational DB has exactly one schema in force at a time (changed by migrations); a schemaless DB may contain a mix of older and newer formats", "Neither can change its data format once data is written"], "answer": 2, "explain": "ALTER-style migrations change the relational schema, but only one is in force at a time. Schemaless databases don't enforce a schema, so formats written at different times coexist.", "page": "p. 107"},
+  {"section": "Why encodings must evolve", "q": "Why does the author call forward compatibility the trickier of the two directions?", "options": ["It requires rewriting all old data", "It only works with binary formats", "It needs a schema registry", "Old code has to ignore additions made by a newer version it knows nothing about"], "answer": 3, "explain": "The author of new code knows the old format and can handle it explicitly, but old code was written before the additions existed.", "page": "p. 108"},
+  {"section": "Encoding basics and language-specific formats", "q": "Your service decodes request bodies with the language's built-in object serialization. What is the most serious risk the chapter warns about?", "options": ["Payloads are slightly larger than JSON", "Field names are lost on decode", "An attacker's bytes can make the decoder instantiate arbitrary classes, often enabling remote code execution", "The format cannot represent integers above 2^53"], "answer": 2, "explain": "Restoring objects requires instantiating arbitrary classes, so decoding untrusted bytes is a classic security hole.", "page": "p. 109"},
+  {"section": "Encoding basics and language-specific formats", "q": "A team caches objects with Python's pickle. A year later a new service written in Go must read the cache. Which drawback of language-specific formats bites here?", "options": ["Pickle can't store strings", "The encoding is tied to one language, so reading it from another is very difficult", "Pickle requires a schema registry", "Pickle's output is encrypted"], "answer": 1, "explain": "Built-in encodings commit you to your current language and make integration with systems in other languages hard.", "page": "p. 109"},
+  {"section": "Encoding basics and language-specific formats", "q": "Why can't a program just write its in-memory data structures straight to the network for another process to use?", "options": ["In-memory structures rely on pointers, which are meaningless to any other process", "Network cards only accept text", "Memory is always encrypted", "Other processes use a different CPU instruction set"], "answer": 0, "explain": "Data must be encoded as a self-contained byte sequence because a pointer makes no sense outside its own process.", "page": "pp. 108–109"},
+  {"section": "Encoding basics and language-specific formats", "q": "Why does the book say \"encoding\" rather than the more common \"serialization\"?", "options": ["Serialization only refers to text formats", "Serialization implies encryption", "Encoding is the official term in the Avro spec", "Serialization has a completely different meaning in the context of transactions"], "answer": 3, "explain": "To avoid overloading the word, the book reserves serialization for its transaction meaning (Ch. 7).", "page": "p. 109"},
+  {"section": "JSON, XML and binary variants", "q": "Why does Twitter's API send each tweet ID both as a JSON number and as a decimal string?", "options": ["JavaScript parses JSON numbers as IEEE 754 doubles, which can't represent 64-bit IDs above 2^53 exactly", "JSON cannot encode numbers larger than 32 bits", "Strings compress better than numbers over HTTP", "Older XML clients can only read strings"], "answer": 0, "explain": "Integers above 2^53 lose precision as doubles, so JavaScript clients read the string version instead.", "page": "p. 110"},
+  {"section": "JSON, XML and binary variants", "q": "The example record is 81 bytes as compact JSON and 66 bytes in MessagePack. Why is the saving so small?", "options": ["MessagePack stores numbers as text", "MessagePack adds a schema header to every record", "MessagePack pads every string to a fixed length", "Without a schema, MessagePack must still store every field name in the data"], "answer": 3, "explain": "Binary JSON variants keep the JSON data model and prescribe no schema, so names like userName and favoriteNumber are encoded every time.", "page": "pp. 111–112"},
+  {"section": "JSON, XML and binary variants", "q": "You need to include a small binary thumbnail in a JSON message. What does the chapter say people typically do, and what is its verdict?", "options": ["Send it as a JSON array of numbers, which is the standard way", "Base64-encode it as a string and note that in the schema; it works but is somewhat hacky", "JSON has a native binary type, so nothing special is needed", "Switch to CSV, which supports binary columns"], "answer": 1, "explain": "JSON and XML support Unicode text but not binary strings, so binary data is Base64-encoded as text.", "page": "p. 110"},
+  {"section": "JSON, XML and binary variants", "q": "A partner sends you a nightly CSV file and adds a new column. What does the chapter say about handling this?", "options": ["CSV's built-in schema tells parsers to ignore new columns", "The CSV header automatically maps columns to types", "CSV has no schema, so your application must handle the new column manually", "CSV parsers reject files whose column count changes"], "answer": 2, "explain": "With CSV the application defines what each row and column means, and changes must be handled by hand. Its escaping rules are also not implemented correctly by every parser.", "page": "p. 111"},
+  {"section": "JSON, XML and binary variants", "q": "When does the author say JSON, XML or CSV are good enough despite their flaws?", "options": ["Only for data smaller than a megabyte", "Only when a JSON Schema is used", "Never; binary formats should always be preferred", "For data interchange between organizations, where agreeing on any format matters more than prettiness or efficiency"], "answer": 3, "explain": "Getting organizations to agree on anything outweighs most other concerns, so these formats will stay popular for interchange.", "page": "p. 111"},
+  {"section": "JSON, XML and binary variants", "q": "When does the chapter suggest it becomes worth choosing a more compact binary format over JSON?", "options": ["For data used only inside your organization, especially at terabyte scale", "Whenever data crosses organizational boundaries", "For any dataset, since the gains are always large", "Only for data that is never stored on disk"], "answer": 0, "explain": "Internally there is less pressure to use a lowest-common-denominator format; gains are negligible for small data but big at terabytes.", "page": "p. 111"},
+  {"section": "Thrift and Protocol Buffers", "q": "In a Protocol Buffers schema you rename favorite_number to fav_number and keep tag 2. What happens to existing encoded data?", "options": ["It must be migrated before new code can read it", "Nothing breaks: encoded records refer only to tag numbers, never field names", "Old code can no longer read new data", "Only data written with the required marker is affected"], "answer": 1, "explain": "Field names never appear in the encoded bytes, so renaming is safe. Changing the tag would invalidate existing data.", "page": "p. 116"},
+  {"section": "Thrift and Protocol Buffers", "q": "A team adds a new field to a Thrift struct after launch and marks it required. Which problem follows?", "options": ["Old code crashes on the unknown tag", "The encoded size doubles", "New code fails when reading old records, because those records never contained the field", "Tags of existing fields shift by one"], "answer": 2, "explain": "The required check fails on data written by old code, breaking backward compatibility. Fields added later must be optional or have a default.", "page": "p. 117"},
+  {"section": "Thrift and Protocol Buffers", "q": "Old code reads a Protobuf record containing tag 4, which it has never heard of. What happens?", "options": ["It skips the field, using the datatype annotation to know how many bytes to skip", "It throws a decoding error", "It stores the bytes into the field with the nearest tag", "It asks the writer for the new schema"], "answer": 0, "explain": "Ignoring unknown tags is what gives Thrift and Protobuf forward compatibility.", "page": "pp. 116–117"},
+  {"section": "Thrift and Protocol Buffers", "q": "Thrift CompactProtocol encodes the example record in 34 bytes versus 59 for BinaryProtocol. Where does the saving come from?", "options": ["It drops the field tags entirely", "It compresses strings with gzip", "It omits optional fields", "It packs field type and tag into one byte and uses variable-length integers"], "answer": 3, "explain": "For example, 1337 takes two bytes instead of a full eight.", "page": "p. 115"},
+  {"section": "Thrift and Protocol Buffers", "q": "You change a Protobuf field from optional to repeated. A not-yet-upgraded service reads a new record where the field holds three values. What does it see?", "options": ["A decoding error", "Only the last of the three values", "The first of the three values", "All three values, concatenated"], "answer": 1, "explain": "A repeated field is just the same tag appearing several times, so old single-valued code ends up with the last occurrence.", "page": "p. 117"},
+  {"section": "Thrift and Protocol Buffers", "q": "You widen a field from a 32-bit to a 64-bit integer. Which reading direction can go wrong?", "options": ["New code reading old data, because missing bits can't be filled", "Neither; type changes are always safe", "Old code reading new data, because a large value gets truncated into its 32-bit variable", "Both directions fail immediately"], "answer": 2, "explain": "New code can fill missing bits with zero, but old code still uses a 32-bit variable.", "page": "p. 117"},
+  {"section": "Thrift and Protocol Buffers", "q": "You delete optional field tag 7 from a Protobuf schema. Months later you need a new field. Which choice is correct?", "options": ["Give the new field a fresh tag number and never reuse 7", "Reuse tag 7, since the old field is gone", "Reuse tag 7 but mark the new field required", "Renumber all fields to close the gap"], "answer": 0, "explain": "Data containing the old tag 7 may still exist and must be ignored by new code, so the tag can never be reused.", "page": "p. 117"},
+  {"section": "Thrift and Protocol Buffers", "q": "What does marking a Protobuf or Thrift field required actually change?", "options": ["It adds a presence flag to the encoded bytes", "It makes the field take a fixed number of bytes", "It changes the field's tag", "Nothing in the encoding; it only enables a runtime check that fails if the field is unset"], "answer": 3, "explain": "Nothing in the binary data indicates whether a field was required; the check helps catch bugs.", "page": "p. 116"},
+  {"section": "Avro", "q": "An Avro reader's schema contains a field userID that the writer's schema lacks. What happens on decode?", "options": ["Decoding fails, because Avro requires identical schemas", "userID is filled with the default value declared in the reader's schema", "The reader takes the next field in byte order as userID", "userID is set to null whatever its type"], "answer": 1, "explain": "Schema resolution fills reader-only fields with the reader's default. That's why fields may only be added if they have a default.", "page": "p. 120"},
+  {"section": "Avro", "q": "You export a relational database nightly, and tables gain and lose columns over time. Why is Avro a better fit here than Thrift or Protocol Buffers?", "options": ["Avro supports nested lists and Protobuf doesn't", "Avro records include each column name in every row", "An Avro schema can be generated from the tables each run with no tag numbers to manage; fields match by name", "Avro needs no schema at all"], "answer": 2, "explain": "With Thrift or Protobuf, someone would have to assign tags by hand and never reuse one. Avro was designed for dynamically generated schemas.", "page": "pp. 122–123"},
+  {"section": "Avro", "q": "Why can't Avro data be decoded correctly without knowing the writer's schema?", "options": ["Avro encrypts each record with a schema hash", "Avro stores fields in random order", "The bytes contain no field tags or types, just concatenated values read in schema order", "Avro compresses data with a schema-specific dictionary"], "answer": 2, "explain": "A string is just a length prefix plus bytes; nothing says it is a string, so the reader must know the schema the writer used.", "page": "p. 119"},
+  {"section": "Avro", "q": "You want an Avro field favoriteNumber that may be null. How do you declare it?", "options": ["Mark it optional, as in Protobuf", "Use a union such as union { null, long } with null as the default", "Every Avro field is nullable by default", "Give it a default of 0 and treat 0 as null"], "answer": 1, "explain": "Avro has no optional marker; null must be a union branch, and a null default requires null to be the first branch.", "page": "p. 121"},
+  {"section": "Avro", "q": "You rename an Avro field and add the old name as an alias in the reader's schema. What compatibility do you get?", "options": ["Backward compatible but not forward compatible", "Forward compatible but not backward compatible", "Both directions", "Neither; Avro can't rename fields"], "answer": 0, "explain": "New readers can match old writers' names through the alias, but old readers don't know the new name.", "page": "p. 121"},
+  {"section": "Avro", "q": "A database stores Avro records written over several years with different schema versions. How can a reader find each record's writer's schema?", "options": ["Embed the full schema in every record", "Assume all records use the latest schema", "Guess the schema from the record's length", "Prefix each record with a schema version number and look that version up in a stored list of schemas"], "answer": 3, "explain": "Including the full schema per record would cost more than the data; a version number plus a schema database works (Espresso does this).", "page": "p. 122"},
+  {"section": "Avro", "q": "Analysts using Apache Pig open Avro files and start querying without generating any code. Why does that work?", "options": ["Pig converts Avro to CSV first", "An object container file embeds the writer's schema, so the file is self-describing", "Avro files are plain JSON text", "Pig ships with every Avro schema ever published"], "answer": 1, "explain": "Code generation is optional in Avro; a container file carries the metadata needed to read it.", "page": "p. 123"},
+  {"section": "Avro", "q": "You add a field with no default to an Avro schema. Which compatibility breaks?", "options": ["Forward: old readers can't read new data", "None, because Avro fills in null automatically", "Backward: readers using the new schema can't read data written with the old schema", "Only compatibility of RPC calls"], "answer": 2, "explain": "Without a default there's nothing to fill in when old data lacks the field. Removing a field without a default breaks forward compatibility instead.", "page": "p. 121"},
+  {"section": "The merits of schemas", "q": "Which benefit of binary schema-based formats does the chapter list?", "options": ["Data is human-readable without any tools", "Schemas allow regular-expression validation of every field", "No decoding step is needed", "The schema is required for decoding, so it is documentation that stays up to date"], "answer": 3, "explain": "Manually maintained documentation can drift from reality; a schema you need to decode can't.", "page": "p. 124"},
+  {"section": "The merits of schemas", "q": "ASN.1 has supported schema evolution with tag numbers since 1984. Why does the author advise against it for new applications?", "options": ["It is very complex and badly documented", "It only supports text encodings", "It has no binary encoding", "It is limited to Java"], "answer": 0, "explain": "Its DER encoding is still used for X.509 certificates, but its complexity makes it a poor choice for new systems.", "page": "p. 124"},
+  {"section": "The merits of schemas", "q": "How does the chapter compare schema evolution in binary formats with schemaless JSON databases?", "options": ["Schemaless databases give better guarantees", "It offers similar flexibility while adding better guarantees about data and better tooling", "Schema evolution forbids adding new fields", "They are identical in every respect"], "answer": 1, "explain": "Schema evolution matches schema-on-read flexibility, and a schema database also allows compatibility checks before deployment.", "page": "p. 124"},
+  {"section": "Modes of dataflow: through databases", "q": "An old instance of your app reads a database record that newer code extended with photoURL. It decodes into a Person model class, changes favoriteNumber and writes it back. What is the risk?", "options": ["photoURL is silently dropped when the model object is re-encoded", "The database rejects the write because of a schema mismatch", "favoriteNumber is truncated to 32 bits", "The record is duplicated"], "answer": 0, "explain": "Encodings can preserve unknown fields, but translating through model objects that lack the field loses it, so the application has to take care.", "page": "pp. 125–126"},
+  {"section": "Modes of dataflow: through databases", "q": "A single process writes to its database and a later version of the same process reads it back. Which compatibility is clearly required?", "options": ["Forward only", "Neither, since it is the same program", "Backward: storing data is like sending a message to your future self", "Only compatibility of the network protocol"], "answer": 2, "explain": "If newer code couldn't read what older code wrote, your future self couldn't decode your own data.", "page": "p. 125"},
+  {"section": "Modes of dataflow: through databases", "q": "Why do databases often need forward compatibility as well?", "options": ["During a rolling upgrade, a newer instance may write a value that an older instance then reads", "Databases always store the latest schema only", "Forward compatibility speeds up queries", "Old code never touches the database"], "answer": 0, "explain": "Several processes share the database, and some run newer code than others while a deployment is in progress.", "page": "p. 125"},
+  {"section": "Modes of dataflow: through databases", "q": "In most relational databases, what happens when you add a column with a null default to a huge table?", "options": ["Every row is immediately rewritten in the new format", "Existing rows aren't rewritten; nulls are filled in when old rows are read", "The table is locked until all rows are migrated", "Old rows become unreadable"], "answer": 1, "explain": "Rewriting a large dataset is expensive, so most databases avoid it (MySQL is noted as often rewriting anyway).", "page": "pp. 126–127"},
+  {"section": "Modes of dataflow: through databases", "q": "You take a weekly snapshot of a database whose records use several schema versions, to load into a data warehouse. What does the chapter suggest?", "options": ["Copy each record in its original encoding", "Store the dump as CSV to avoid schemas", "Encode the dump in the oldest schema so all readers can handle it", "Encode the whole dump consistently with the latest schema, e.g. as Avro container files or columnar Parquet"], "answer": 3, "explain": "You're copying the data anyway, and the dump is written once and immutable.", "page": "p. 127"},
+  {"section": "Modes of dataflow: through databases", "q": "What does \"data outlives code\" mean in this chapter?", "options": ["Backups last longer than databases", "Code is replaced within minutes during a deploy, but years-old data stays in its original encoding unless explicitly rewritten", "Data must be deleted before code can change", "Old code must be kept forever"], "answer": 1, "explain": "This is why schema evolution has to let the database look as if one schema were used throughout.", "page": "p. 126"},
+  {"section": "Dataflow through services: REST and RPC", "q": "For an RPC-based service where you can assume servers are always upgraded before clients, what compatibility do you need?", "options": ["Backward compatibility on requests and forward compatibility on responses", "Forward compatibility on requests and backward compatibility on responses", "Only backward compatibility on responses", "None, because RPC frameworks handle versioning automatically"], "answer": 0, "explain": "New servers must read requests from old clients (backward), and old clients must read responses from new servers (forward).", "page": "pp. 131–132"},
+  {"section": "Dataflow through services: REST and RPC", "q": "A client's payment request times out and it retries. The payment ends up applied twice. What does the chapter say would have prevented this?", "options": ["Using JSON instead of a binary encoding", "Making the RPC look more like a local function call", "Switching from REST to SOAP", "Building deduplication (idempotence) into the protocol"], "answer": 3, "explain": "After a timeout you can't tell whether the request got through, and only the response may have been lost. Retries are safe only with deduplication.", "page": "p. 130"},
+  {"section": "Dataflow through services: REST and RPC", "q": "Why does REST dominate public APIs even though custom binary RPC can be faster?", "options": ["REST guarantees exactly-once delivery", "REST is easy to experiment with and debug (browser, curl), is supported everywhere, and has a vast ecosystem of tools", "REST uses a formal schema for every response", "REST requires no HTTP"], "answer": 1, "explain": "RPC frameworks focus on requests between services of the same organization, typically in one datacenter.", "page": "p. 131"},
+  {"section": "Dataflow through services: REST and RPC", "q": "Which statement about REST and SOAP is accurate?", "options": ["REST is an XML protocol; SOAP is a design philosophy", "Both depend heavily on WSDL", "REST is a design philosophy built on HTTP principles; SOAP is an XML protocol that tries to be independent of HTTP and is described with WSDL", "SOAP is required for a service-oriented architecture"], "answer": 2, "explain": "SOAP comes with the sprawling WS-* standards and relies on tools and code generation; SOAP is not a requirement for SOA.", "page": "p. 129"},
+  {"section": "Dataflow through services: REST and RPC", "q": "You run a public API used by other companies and must make a breaking change. What does the chapter say providers often end up doing?", "options": ["Force all clients to upgrade on a fixed date", "Change the encoding to Avro so nothing breaks", "Keep only the newest version and return errors to old clients", "Maintain several versions of the API side by side, selected e.g. by URL, Accept header, or a per-API-key setting"], "answer": 3, "explain": "Providers can't force clients in other organizations to upgrade, so compatibility may need to last indefinitely.", "page": "p. 132"},
+  {"section": "Dataflow through services: REST and RPC", "q": "Which change to a RESTful JSON API is usually considered compatible?", "options": ["Adding a new field to response objects", "Renaming an existing response field", "Making an optional request parameter required", "Changing a number field into a string"], "answer": 0, "explain": "Adding optional request parameters and new response fields are the commonly accepted compatible changes.", "page": "p. 132"},
+  {"section": "Dataflow through services: REST and RPC", "q": "How do newer RPC frameworks such as Finagle and Rest.li acknowledge that a remote call isn't a local call?", "options": ["They hide all network errors from the caller", "They use futures (promises) for asynchronous actions that may fail", "They retry every request automatically until it succeeds", "They require all services to run in one process"], "answer": 1, "explain": "Futures also simplify calling several services in parallel; gRPC adds streams of requests and responses.", "page": "p. 131"},
+  {"section": "Dataflow through services: REST and RPC", "q": "Why does a microservices architecture make encoding compatibility so important?", "options": ["Each service uses a different database engine", "Microservices forbid binary encodings", "Services are deployed independently by their own teams, so old and new versions of clients and servers run at the same time", "All services must be upgraded at the same moment"], "answer": 2, "explain": "Independent deployability is the key design goal, which means the API encoding must work across versions.", "page": "p. 128"},
+  {"section": "Message-passing dataflow", "q": "Why does location transparency work better in distributed actor frameworks than in RPC?", "options": ["Actors always use Protocol Buffers", "Actor frameworks guarantee exactly-once delivery across the network", "Network latency is zero between actors", "The actor model already assumes messages may be lost even within one process"], "answer": 3, "explain": "Since actors are built for unreliable async messaging locally, a remote message isn't fundamentally different, unlike an RPC dressed as a local function call.", "page": "p. 134"},
+  {"section": "Message-passing dataflow", "q": "An order service publishes events through a message broker. The email service consuming them is down for ten minutes. What happens, compared with direct RPC?", "options": ["The broker buffers the messages and delivers them when the consumer is back", "The order service blocks until the email service recovers", "The messages are lost, as with RPC", "The broker converts the messages into RPC calls"], "answer": 0, "explain": "Acting as a buffer for unavailable or overloaded recipients is one of the broker's advantages; it can also redeliver after crashes.", "page": "p. 133"},
+  {"section": "Message-passing dataflow", "q": "What makes message-passing communication \"asynchronous\"?", "options": ["Messages are always encrypted", "The broker processes one message at a time", "The sender doesn't wait for delivery or a reply; any response goes over a separate channel", "Consumers must poll every second"], "answer": 2, "explain": "Communication is usually one-way: send and forget.", "page": "p. 133"},
+  {"section": "Message-passing dataflow", "q": "A consumer reads events from topic A, adds data, and republishes them to topic B. The producer starts adding a new field. What risk does the chapter point out?", "options": ["Topic B rejects messages with new fields", "The consumer may drop the unknown field when it re-encodes the message", "The broker strips unknown fields automatically", "Messages are delivered out of order"], "answer": 1, "explain": "This is the same issue as old code rewriting a database record (Fig. 4-7).", "page": "p. 134"},
+  {"section": "Message-passing dataflow", "q": "Your Akka cluster uses the default Java serialization and you want rolling upgrades. What does the chapter suggest?", "options": ["Rolling upgrades are impossible in Akka", "Stand up a new cluster for every release", "Switch to Erlang maps", "Replace the default with an encoding like Protocol Buffers"], "answer": 3, "explain": "Java serialization offers no forward or backward compatibility, but Akka lets you plug in a different encoding.", "page": "p. 134"},
+  {"section": "Summary", "q": "According to the summary, why do rolling upgrades make deployments less risky?", "options": ["They skip testing", "Faulty releases can be detected and rolled back before they affect many users", "They avoid any change to data formats", "They require all nodes to be upgraded at once"], "answer": 1, "explain": "They also allow releases without downtime, which encourages frequent small releases.", "page": "p. 135"},
+  {"section": "Summary", "q": "What downside of binary schema-driven formats does the summary mention?", "options": ["They have unclear compatibility semantics", "They are larger than JSON", "Data must be decoded before a human can read it", "They only work in statically typed languages"], "answer": 2, "explain": "They are compact with clear compatibility rules, but not human-readable as stored.", "page": "p. 135"},
+  {"section": "Key terminology", "q": "An RPC library lets you call userService.get(42) exactly like a local method, hiding the network. What is this called, and what is the author's view?", "options": ["Location transparency; the author considers the approach fundamentally flawed", "Idempotence; the author recommends it", "Service discovery; the author considers it essential", "Schema evolution; the author considers it optional"], "answer": 0, "explain": "A network request differs from a local call in failure modes, timeouts, retries, latency and parameter encoding.", "page": "p. 130"},
+  {"section": "Key terminology", "q": "In a Thrift BinaryProtocol dump you see 0b 00 01 just before the bytes of \"Martin\". What does 00 01 represent?", "options": ["The string length", "A field tag: field number 1 from the schema", "The protocol version", "The number of fields in the struct"], "answer": 1, "explain": "0b is the type (11, string) and 00 01 is the field tag; the length 00 00 00 06 follows.", "page": "pp. 114–115"},
+  {"section": "Self-check", "q": "Which pairing of dataflow mode and compatibility need is correct?", "options": ["RPC with servers upgraded first: forward compatibility on requests", "Database read only by the same process: forward compatibility only", "Language-specific serialization: full compatibility in both directions", "Message broker where publishers and consumers deploy in any order: both backward and forward compatibility"], "answer": 3, "explain": "With backward and forward compatible encoding, publishers and consumers can change and deploy independently in any order.", "page": "pp. 133–134"},
+  {"section": "Self-check", "q": "Order the example record's encodings from smallest to largest.", "options": ["Avro (32) < Protocol Buffers (33) < Thrift Compact (34) < MessagePack (66)", "Protocol Buffers (33) < Avro (32) < MessagePack (66) < Thrift Compact (34)", "MessagePack (66) < Thrift Binary (59) < Avro (32) < JSON (81)", "Thrift Compact (34) < Avro (32) < Protocol Buffers (33) < Thrift Binary (59)"], "answer": 0, "explain": "Leaving field names out is what shrinks the record; Avro also omits tags and types.", "page": "pp. 112–118"}
+]</script>
+<script src="assets/quiz.js" defer></script>
+
+</main>
+</body>
+</html>

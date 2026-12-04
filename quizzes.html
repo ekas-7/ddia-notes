@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DDIA Quizzes</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1d1d1f; --muted:#6b6b70; --line:#d9d6cf; --card:#fff;
+          --blue:#2f6fde; --blue-soft:#e8f0fd; --orange:#e2711d; --orange-soft:#fdf0e6; --green:#1f9d6b; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+          --bg:#17171a; --fg:#ececef; --muted:#a0a0a8; --line:#3a3a40; --card:#202024;
+          --blue:#6b9cf5; --blue-soft:#1f2a40; --orange:#f39a55; --orange-soft:#3a2a1d; --green:#3fc48f; } }
+  :root[data-theme="dark"] { --bg:#17171a; --fg:#ececef; --muted:#a0a0a8; --line:#3a3a40; --card:#202024;
+          --blue:#6b9cf5; --blue-soft:#1f2a40; --orange:#f39a55; --orange-soft:#3a2a1d; --green:#3fc48f; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:17px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:860px; margin:0 auto; padding:40px 16px 80px; }
+  h1 { font-size:30px; line-height:1.25; margin:0 0 6px; }
+  h2 { font-size:22px; margin:36px 0 10px; padding-top:12px; border-top:1px solid var(--line); }
+  a { color:var(--blue); }
+  .note { color:var(--muted); font-size:15px; }
+  .pg { color:var(--blue); font-size:14px; white-space:nowrap; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:12px; margin:16px 0; }
+  .pick { text-align:left; font:inherit; color:var(--fg); background:var(--card); border:1px solid var(--line); border-radius:12px;
+          padding:14px 16px; cursor:pointer; }
+  .pick:hover { border-color:var(--blue); }
+  .pick.mixed { background:var(--blue-soft); border-color:var(--blue); }
+  .pick .t { font-weight:600; display:block; }
+  .pick .s { color:var(--muted); font-size:14px; }
+</style>
+<link rel="stylesheet" href="assets/quiz.css">
+</head>
+<body>
+<main>
+  <div class="note"><a href="./">← All chapters</a></div>
+  <h1>Quizzes</h1>
+  <p class="note">Test yourself on one chapter, or take a mixed review drawn at random from every chapter. Your best score is saved in this browser.</p>
+
+  <div class="grid" id="picks"><p class="note">Loading quizzes…</p></div>
+
+  <h2 id="title" hidden></h2>
+  <div id="host"></div>
+</main>
+<script src="assets/quiz.js"></script>
+<script>
+(function () {
+  var CHAPTERS = [
+    { id: 'ch01', n: 1, title: 'Reliable, Scalable & Maintainable', file: 'chapter-01-reliable-scalable-maintainable.html' },
+    { id: 'ch02', n: 2, title: 'Data Models & Query Languages', file: 'chapter-02-data-models.html' },
+    { id: 'ch03', n: 3, title: 'Storage & Retrieval', file: 'chapter-03-storage-retrieval.html' },
+    { id: 'ch04', n: 4, title: 'Encoding & Evolution', file: 'chapter-04-encoding-evolution.html' },
+    { id: 'ch05', n: 5, title: 'Replication', file: 'chapter-05-replication.html' },
+    { id: 'ch06', n: 6, title: 'Partitioning', file: 'chapter-06-partitioning.html' },
+    { id: 'ch07', n: 7, title: 'Transactions', file: 'chapter-07-transactions.html' },
+    { id: 'ch08', n: 8, title: 'Trouble with Distributed Systems', file: 'chapter-08-distributed-trouble.html' },
+    { id: 'ch09', n: 9, title: 'Consistency & Consensus', file: 'chapter-09-consistency-consensus.html' }
+  ];
+  var MIXED = 20;
+  var picks = document.getElementById('picks'), host = document.getElementById('host'), title = document.getElementById('title');
+
+  function load(ch) {
+    return fetch(ch.file).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (html) {
+      var doc = new DOMParser().parseFromString(html, 'text/html');
+      var s = doc.getElementById('quiz-data');
+      ch.questions = s ? JSON.parse(s.textContent) : [];
+      ch.questions.forEach(function (q) { q.page = 'Ch ' + ch.n + ', ' + (q.page || ''); });
+      return ch;
+    }).catch(function () { ch.questions = []; return ch; });
+  }
+
+  function start(id, label, questions, fixed) {
+    host.innerHTML = '';
+    var data = document.createElement('script');
+    data.type = 'application/json'; data.id = 'hub-data'; data.textContent = JSON.stringify(questions);
+    host.appendChild(data);
+    var q = document.createElement('div');
+    q.className = 'quiz'; q.setAttribute('data-src', 'hub-data'); q.setAttribute('data-id', id);
+    if (fixed) q.setAttribute('data-mode', 'fixed');
+    host.appendChild(q);
+    title.hidden = false; title.textContent = label;
+    window.DDIAQuiz.mount(q);
+    title.scrollIntoView({ behavior: 'smooth' });
+  }
+
+  function card(cls, t, s, onClick) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'pick ' + cls;
+    b.innerHTML = '<span class="t"></span><span class="s"></span>';
+    b.querySelector('.t').textContent = t; b.querySelector('.s').textContent = s;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  Promise.all(CHAPTERS.map(load)).then(function (chs) {
+    picks.innerHTML = '';
+    var all = [];
+    chs.forEach(function (ch) { all = all.concat(ch.questions); });
+    picks.appendChild(card('mixed', 'Mixed review', MIXED + ' random questions from all chapters', function () {
+      var pool = all.slice();
+      for (var i = pool.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
+      start('mixed', 'Mixed review', pool.slice(0, MIXED), true);
+    }));
+    chs.forEach(function (ch) {
+      if (!ch.questions.length) return;
+      var best = window.DDIAQuiz.store('ddia-quiz-' + ch.id + '-full');
+      var sub = ch.questions.length + ' questions' + (best ? ' · best full ' + best.correct + '/' + best.total : '');
+      picks.appendChild(card('', 'Ch ' + ch.n + ' · ' + ch.title, sub, function () {
+        start(ch.id, 'Chapter ' + ch.n + ': ' + ch.title, ch.questions);
+      }));
+    });
+  });
+})();
+</script>
+</body>
+</html>

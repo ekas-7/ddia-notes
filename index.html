@@ -28,6 +28,8 @@
   .ch.soon { opacity:.55; }
   .ch.soon .num { color:var(--muted); }
   .tag { display:inline-block; font-size:12px; border:1px solid var(--line); border-radius:999px; padding:1px 8px; margin-left:6px; color:var(--muted); vertical-align:middle; }
+  .part { font:700 13px system-ui,sans-serif; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin:28px 0 10px; }
+  .quizcard { background:var(--blue-soft); border-color:var(--blue); }
   footer { margin-top:40px; color:var(--muted); font-size:14px; }
 </style>
 </head>
@@ -38,14 +40,47 @@
 
   <div class="tldr"><strong>How to read these:</strong> each chapter opens with a summary. Every point links back to a page in the book, blue in the diagrams marks the recommended path, and orange marks failures and pitfalls.</div>
 
+  <a class="ch quizcard" href="quizzes.html">
+    <span class="num">?</span>
+    <div><h2>Quizzes</h2>
+    <p>40+ questions per chapter covering every section, with Quick (10) or Full modes, plus a mixed review across all chapters. You get a list of sections to review, and your best scores are saved in this browser.</p></div>
+  </a>
+
+  <p class="part">Part I: Foundations of Data Systems</p>
   <ol class="chapters">
+    <li><a class="ch" href="chapter-01-reliable-scalable-maintainable.html">
+      <span class="num">01</span>
+      <div><h2>Reliable, Scalable and Maintainable Applications</h2>
+      <p>Faults vs failures, describing load and performance, percentiles, scaling up vs out, operability, simplicity and evolvability.</p></div>
+    </a></li>
+    <li><a class="ch" href="chapter-02-data-models.html">
+      <span class="num">02</span>
+      <div><h2>Data Models and Query Languages</h2>
+      <p>Relational vs document vs graph models, impedance mismatch, schema-on-read, declarative queries, MapReduce, Cypher, SPARQL and Datalog.</p></div>
+    </a></li>
+    <li><a class="ch" href="chapter-03-storage-retrieval.html">
+      <span class="num">03</span>
+      <div><h2>Storage and Retrieval</h2>
+      <p>Hash indexes, SSTables and LSM-trees, B-trees, OLTP vs OLAP, data warehouses, star schemas and column-oriented storage.</p></div>
+    </a></li>
+    <li><a class="ch" href="chapter-04-encoding-evolution.html">
+      <span class="num">04</span>
+      <div><h2>Encoding and Evolution</h2>
+      <p>JSON and binary formats, Thrift, Protocol Buffers and Avro, schema evolution, and dataflow through databases, services and messages.</p></div>
+    </a></li>
+  </ol>
+
+  <p class="part">Part II: Distributed Data</p>
+  <ol class="chapters" start="5">
     <li><a class="ch" href="chapter-05-replication.html">
       <span class="num">05</span>
       <div><h2>Replication</h2>
-      <p>Single-leader, multi-leader and leaderless replication. Sync vs async, failover, replication lag anomalies, quorums, conflicts and version vectors. 9 diagrams.</p></div>
+      <p>Single-leader, multi-leader and leaderless replication. Sync vs async, failover, replication lag anomalies, quorums, conflicts and version vectors.</p></div>
     </a></li>
-    <li><div class="ch soon"><span class="num">06</span><div><h2>Partitioning <span class="tag">coming soon</span></h2><p>Splitting large datasets across nodes.</p></div></div></li>
-    <li><div class="ch soon"><span class="num">07</span><div><h2>Transactions <span class="tag">coming soon</span></h2><p>ACID, isolation levels and their anomalies.</p></div></div></li>
+    <li><div class="ch soon"><span class="num">06</span><div><h2>Partitioning <span class="tag">coming soon</span></h2><p>Key-range vs hash partitioning, hot spots, secondary indexes by document and by term, rebalancing and request routing.</p></div></div></li>
+    <li><div class="ch soon"><span class="num">07</span><div><h2>Transactions <span class="tag">coming soon</span></h2><p>What ACID means, read committed, snapshot isolation, lost updates, write skew and phantoms, and serializability (serial execution, 2PL, SSI).</p></div></div></li>
+    <li><div class="ch soon"><span class="num">08</span><div><h2>The Trouble with Distributed Systems <span class="tag">coming soon</span></h2><p>Partial failures, unreliable networks and clocks, process pauses, fencing tokens, Byzantine faults and system models.</p></div></div></li>
+    <li><div class="ch soon"><span class="num">09</span><div><h2>Consistency and Consensus <span class="tag">coming soon</span></h2><p>Linearizability, CAP, causality and ordering, Lamport timestamps, total order broadcast, two-phase commit, consensus and ZooKeeper.</p></div></div></li>
   </ol>
 
   <footer>These are personal study notes and summaries. They are not a substitute for the book.</footer>

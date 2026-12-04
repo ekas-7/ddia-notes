@@ -1,0 +1,666 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DDIA Ch1 Reliability</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1d1d1f; --muted:#6b6b70; --line:#d9d6cf; --card:#fff;
+          --blue:#2f6fde; --blue-soft:#e8f0fd; --orange:#e2711d; --orange-soft:#fdf0e6; --green:#1f9d6b; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+          --bg:#17171a; --fg:#ececef; --muted:#a0a0a8; --line:#3a3a40; --card:#202024;
+          --blue:#6b9cf5; --blue-soft:#1f2a40; --orange:#f39a55; --orange-soft:#3a2a1d; --green:#3fc48f; } }
+  :root[data-theme="dark"] { --bg:#17171a; --fg:#ececef; --muted:#a0a0a8; --line:#3a3a40; --card:#202024;
+          --blue:#6b9cf5; --blue-soft:#1f2a40; --orange:#f39a55; --orange-soft:#3a2a1d; --green:#3fc48f; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:17px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:860px; margin:0 auto; padding:40px 16px 80px; }
+  header .src { color:var(--muted); font-size:15px; }
+  h1 { font-size:30px; line-height:1.25; margin:0 0 6px; }
+  h2 { font-size:22px; margin:44px 0 10px; padding-top:12px; border-top:1px solid var(--line); }
+  h3 { font-size:18px; margin:26px 0 6px; }
+  .tldr { background:var(--blue-soft); border-radius:10px; padding:14px 18px; margin:20px 0; }
+  .tldr ul { margin:6px 0 0; }
+  nav.toc { font-size:15px; color:var(--muted); margin:10px 0 0; }
+  nav.toc a { color:var(--blue); text-decoration:none; }
+  ul, ol { padding-left:20px; } li { margin:6px 0; }
+  a { color:var(--blue); }
+  .pg { color:var(--blue); font-size:14px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .trap { background:var(--orange-soft); border-left:4px solid var(--orange); padding:10px 14px; border-radius:6px; margin:12px 0; }
+  .note { color:var(--muted); font-size:15px; }
+  .flow { font-family:ui-monospace,Menlo,monospace; font-size:15px; }
+  code { font-family:ui-monospace,Menlo,monospace; font-size:15px; }
+  .tbl { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:15px; margin:12px 0; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  tr.hl td { background:var(--blue-soft); }
+  dl.terms dt { font-weight:600; } dl.terms dd { margin:0 0 8px; color:var(--muted); }
+  figure { margin:22px 0; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  figure svg { width:100%; height:auto; display:block; }
+  figcaption { color:var(--muted); font-size:14px; margin-top:8px; }
+  details { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px 14px; margin:8px 0; }
+  summary { cursor:pointer; font-weight:600; }
+  /* diagram parts */
+  .box { fill:var(--card); stroke:var(--line); stroke-width:2; }
+  .box.b { stroke:var(--blue); } .box.g { stroke:var(--green); } .box.o { stroke:var(--orange); }
+  .lbl { fill:var(--fg); font:600 15px system-ui,sans-serif; text-anchor:middle; }
+  .sub { fill:var(--muted); font:13px ui-monospace,Menlo,monospace; text-anchor:middle; }
+  .sub.o { fill:var(--orange); } .sub.b { fill:var(--blue); } .sub.g { fill:var(--green); }
+  .ttl { fill:var(--fg); font:700 16px system-ui,sans-serif; text-anchor:middle; letter-spacing:.04em; }
+  .w { stroke:var(--muted); stroke-width:2; fill:none; }
+  .w.b { stroke:var(--blue); } .w.o { stroke:var(--orange); } .w.g { stroke:var(--green); }
+  .life { stroke:var(--line); stroke-width:2; stroke-dasharray:4 5; fill:none; }
+  .life.o { stroke:var(--orange); stroke-dasharray:none; stroke-width:4; opacity:.6; }
+  .pulse { fill:var(--blue); filter:drop-shadow(0 0 6px var(--blue)); }
+  @media (prefers-reduced-motion: reduce) { .pulse { display:none; } }
+</style>
+<link rel="stylesheet" href="assets/quiz.css">
+</head>
+<body>
+<main>
+<header>
+  <div class="note"><a href="./">← All chapters</a></div>
+  <h1>Chapter 1 — Reliable, Scalable and Maintainable Applications</h1>
+  <div class="src">Notes on <em>Designing Data-Intensive Applications</em>, Martin Kleppmann (O’Reilly, 2017) · Chapter 1, pp. 1–23. Page refs are the printed page numbers in your PDF.</div>
+  <nav class="toc">
+    <a href="#s1">1 Data-intensive apps</a> · <a href="#s2">2 Data systems</a> · <a href="#s3">3 Reliability</a> ·
+    <a href="#s4">4 Describing load</a> · <a href="#s5">5 Describing performance</a> · <a href="#s6">6 Coping with load</a> ·
+    <a href="#s7">7 Maintainability</a> · <a href="#s8">8 Summary</a> · <a href="#s9">9 Terms</a> · <a href="#s10">10 Self-check</a> · <a href="#quiz">Quiz</a>
+  </nav>
+</header>
+
+<div class="tldr"><strong>TL;DR</strong>
+  <ul>
+    <li>Most modern apps are limited by data (its amount, complexity and rate of change), not by CPU. They are assembled from standard building blocks: databases, caches, search indexes, stream and batch processing. <span class="pg">p. 1</span></li>
+    <li><strong>Reliability</strong> means the system keeps working correctly even when hardware, software or humans cause faults. The goal is to stop <em>faults</em> from turning into <em>failures</em>. <span class="pg">pp. 4–5, 20</span></li>
+    <li><strong>Scalability</strong> isn't a label. It's a plan for growth, which starts with describing load (load parameters, e.g. Twitter's fan-out) and performance (response-time <em>percentiles</em>, not averages). <span class="pg">pp. 8–14, 20</span></li>
+    <li><strong>Maintainability</strong> is about the people who work on the system later: make it easy to operate (operability), to understand (simplicity) and to change (evolvability). <span class="pg">pp. 16–21</span></li>
+  </ul>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s1">1. Data-intensive applications</h2>
+<ul>
+  <li><strong>Data-intensive vs compute-intensive:</strong> for most apps today CPU power is rarely the bottleneck. The hard parts are the volume of data, its complexity and how fast it changes. <span class="pg">p. 1</span></li>
+  <li><strong>Standard building blocks:</strong> <em>databases</em> (store data and find it later), <em>caches</em> (remember expensive results to speed up reads), <em>search indexes</em> (keyword search and filtering), <em>stream processing</em> (send messages to be handled asynchronously) and <em>batch processing</em> (periodically crunch accumulated data). <span class="pg">p. 1</span></li>
+  <li><strong>A successful abstraction:</strong> these tools are so good that we use them without thinking. Few engineers would write a storage engine from scratch. <span class="pg">pp. 1–2</span></li>
+  <li><strong>But choice is hard:</strong> there are many databases, caching approaches and ways to build indexes, each with different characteristics. You must pick the right ones and sometimes combine several when one tool can't do the job. <span class="pg">p. 2</span></li>
+  <li><strong>The book's plan:</strong> principles and practicalities of data systems, what tools share and what sets them apart. This chapter defines the goals (reliable, scalable, maintainable), and later chapters go layer by layer through design decisions. <span class="pg">p. 2</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s2">2. Thinking about data systems</h2>
+<ul>
+  <li><strong>Why one umbrella term:</strong> a database and a message queue both store data for a while, but their access patterns, performance and implementations differ a lot. Even so, the book groups them as <em>data systems</em>, for two reasons. <span class="pg">p. 2</span></li>
+  <li><strong>Reason 1, blurred categories:</strong> new tools don't fit the old boxes. Redis is a datastore that is also used as a message queue, and Kafka is a message queue with database-like durability. <span class="pg">p. 2</span></li>
+  <li><strong>Reason 2, one tool isn't enough:</strong> demanding apps split work into tasks that individual tools do well, then stitch the tools together with application code. <span class="pg">p. 2</span></li>
+  <li><strong>Example:</strong> with an app-managed cache (memcached) or a separate full-text search server (Elasticsearch, Solr), the <em>application code</em> usually has to keep them in sync with the main database. <span class="pg">pp. 2–3</span></li>
+  <li><strong>You become a data-system designer:</strong> the service's API hides the parts from clients, so you've built a new special-purpose data system out of general-purpose components. It may promise things like "the cache is invalidated correctly on writes". <span class="pg">p. 3</span></li>
+  <li><strong>The hard questions:</strong> how do you keep data correct and complete when things break inside, keep performance good when parts are degraded, scale with load, and design a good API? <span class="pg">p. 3</span></li>
+</ul>
+
+<figure>
+  <!-- canvas 800x310. Client x20 w120 y135..195 (cy165). App code x190 w150 y135..195 (cy165, blue).
+       Components x470 w170 h50: Cache y20 (cy45), Primary DB y95 (cy120), Full-text index y170 (cy195), Message queue y245 (cy270).
+       App -> bus: M340 165 H400; bus x400 V45..270; branches H468 at 45/120/195/270.
+       Sync (blue) from DB right: M640 120 H680 V45 H642 and M680 120 V195 H642. labels right of x680 at center x735. -->
+  <svg viewBox="0 0 800 310" role="img" aria-label="A data system composed of several components">
+    <defs><marker id="c1a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <rect class="box" x="20" y="135" width="120" height="60" rx="8"/>
+    <text class="lbl" x="80" y="162">Client</text><text class="sub" x="80" y="181">requests</text>
+    <rect class="box b" x="190" y="135" width="150" height="60" rx="8"/>
+    <text class="lbl" x="265" y="162">App code</text><text class="sub" x="265" y="181">behind an API</text>
+    <rect class="box" x="470" y="20" width="170" height="50" rx="8"/>
+    <text class="lbl" x="555" y="41">In-memory cache</text><text class="sub" x="555" y="60">checked first</text>
+    <rect class="box" x="470" y="95" width="170" height="50" rx="8"/>
+    <text class="lbl" x="555" y="116">Primary DB</text><text class="sub" x="555" y="135">misses + writes</text>
+    <rect class="box" x="470" y="170" width="170" height="50" rx="8"/>
+    <text class="lbl" x="555" y="191">Full-text index</text><text class="sub" x="555" y="210">search requests</text>
+    <rect class="box" x="470" y="245" width="170" height="50" rx="8"/>
+    <text class="lbl" x="555" y="266">Message queue</text><text class="sub" x="555" y="285">async tasks</text>
+
+    <path class="w" d="M140 165 H188" marker-end="url(#c1a1)"/>
+    <path class="w" d="M340 165 H400"/>
+    <path class="w" d="M400 45 V270"/>
+    <path class="w" d="M400 45 H468" marker-end="url(#c1a1)"/>
+    <path id="c1p1" class="w" d="M340 165 H400 V120 H468" marker-end="url(#c1a1)"/>
+    <path class="w" d="M400 195 H468" marker-end="url(#c1a1)"/>
+    <path class="w" d="M400 270 H468" marker-end="url(#c1a1)"/>
+    <path class="w b" d="M640 120 H680 V45 H642" marker-end="url(#c1a1)"/>
+    <path class="w b" d="M680 120 V195 H642" marker-end="url(#c1a1)"/>
+    <text class="sub b" x="735" y="86">invalidate</text>
+    <text class="sub b" x="735" y="162">update index</text>
+    <circle class="pulse" r="6"><animateMotion dur="2s" repeatCount="indefinite"><mpath href="#c1p1"/></animateMotion></circle>
+  </svg>
+  <figcaption>Figure 1: The app code sits behind one API and talks to four general-purpose parts. The blue arrows are the app's job: keeping the cache and the search index in step with the primary database. Together they form a new, special-purpose data system (after book Fig. 1-1).</figcaption>
+</figure>
+
+<ul>
+  <li><strong>Other design factors:</strong> team skills and experience, legacy dependencies, delivery timescale, risk tolerance and regulation. These depend heavily on the situation. <span class="pg">pp. 3–4</span></li>
+  <li><strong>The three concerns of the book:</strong> <span class="pg">p. 4</span></li>
+</ul>
+<div class="tbl"><table>
+  <tr><th>Concern</th><th>Meaning</th><th>Page</th></tr>
+  <tr><td>Reliability</td><td>Keeps working correctly (right function, right performance) despite hardware faults, software faults and human error</td><td><span class="pg">p. 4</span></td></tr>
+  <tr><td>Scalability</td><td>There are reasonable ways to handle growth in data volume, traffic volume or complexity</td><td><span class="pg">p. 4</span></td></tr>
+  <tr><td>Maintainability</td><td>Many different people, over time, can work on the system productively, both keeping it running and adapting it</td><td><span class="pg">p. 4</span></td></tr>
+</table></div>
+<p class="note">These words are often used loosely. The rest of the chapter pins down what they mean. <span class="pg">p. 4</span></p>
+
+<!-- ============================================================ -->
+<h2 id="s3">3. Reliability</h2>
+<ul>
+  <li><strong>Typical expectations:</strong> the app does what the user expected, tolerates user mistakes and unexpected use, performs well enough under expected load and data volume, and blocks unauthorized access and abuse. <span class="pg">p. 4</span></li>
+  <li><strong>Working definition:</strong> roughly, "continuing to work correctly, even when things go wrong". <span class="pg">p. 4</span></li>
+  <li><strong>Faults and fault tolerance:</strong> things that go wrong are <em>faults</em>. Systems that anticipate and cope with them are <em>fault-tolerant</em> or <em>resilient</em>. <span class="pg">p. 4</span></li>
+  <li><strong>Only certain faults:</strong> tolerating every possible fault isn't feasible. If a black hole swallowed the Earth, you'd need hosting in space. So we talk about tolerating <em>specific types</em> of fault. <span class="pg">pp. 4–5</span></li>
+  <li><strong>Fault vs failure:</strong> a fault is one component deviating from its spec. A failure is the whole system no longer providing the required service to the user. <span class="pg">p. 5</span></li>
+  <li><strong>Design goal:</strong> fault probability can never be zero, so build mechanisms that keep faults from causing failures. The book is about building reliable systems from unreliable parts. <span class="pg">p. 5</span></li>
+</ul>
+
+<figure>
+  <!-- canvas 800x200. Fault x20 y70 w160 h60 (cy100, orange). Tolerance x320 y70 w170 (cy100, blue).
+       Service OK x620 y20 w160 h50 (cy45, blue). Failure x620 y130 w160 h50 (cy155, orange).
+       Fault->Tol M180 100 H318. Tol->OK M490 100 H550 V45 H618 (blue). Fault->Failure M100 130 V155 H618 (orange) label y147 x360. -->
+  <svg viewBox="0 0 800 200" role="img" aria-label="A fault becomes a failure only if it is not tolerated">
+    <defs><marker id="c1a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <rect class="box o" x="20" y="70" width="160" height="60" rx="8"/>
+    <text class="lbl" x="100" y="97">Fault</text><text class="sub o" x="100" y="116">part off spec</text>
+    <rect class="box b" x="320" y="70" width="170" height="60" rx="8"/>
+    <text class="lbl" x="405" y="97">Fault tolerance</text><text class="sub b" x="405" y="116">catches it</text>
+    <rect class="box b" x="620" y="20" width="160" height="50" rx="8"/>
+    <text class="lbl" x="700" y="41">Service OK</text><text class="sub b" x="700" y="60">fault hidden</text>
+    <rect class="box o" x="620" y="130" width="160" height="50" rx="8"/>
+    <text class="lbl" x="700" y="151">Failure</text><text class="sub o" x="700" y="170">service stops</text>
+    <path class="w" d="M180 100 H318" marker-end="url(#c1a2)"/>
+    <path class="w b" d="M490 100 H550 V45 H618" marker-end="url(#c1a2)"/>
+    <path class="w o" d="M100 130 V155 H618" marker-end="url(#c1a2)"/>
+    <text class="sub o" x="250" y="147">not tolerated</text>
+  </svg>
+  <figcaption>Figure 2: A fault is local to one component. It only becomes a failure (the user loses service) if nothing tolerates it. Note: diagram drawn for these notes, based on p. 5.</figcaption>
+</figure>
+
+<ul>
+  <li><strong>Inject faults deliberately:</strong> counter-intuitively, it can help to <em>raise</em> the fault rate, for example by killing random processes without warning. Many critical bugs come from poor error handling, so constantly exercising the fault-tolerance code builds confidence. Netflix's <em>Chaos Monkey</em> does this. <span class="pg">p. 5</span></li>
+  <li><strong>Tolerate rather than prevent, usually:</strong> but prevention wins when there's no cure. Security is the example: once an attacker has read sensitive data, you can't undo it. The book mostly covers curable faults. <span class="pg">p. 5</span></li>
+</ul>
+
+<h3>Hardware faults</h3>
+<ul>
+  <li><strong>They happen constantly at scale:</strong> disks crash, RAM goes bad, the power grid blacks out, someone unplugs the wrong cable. <span class="pg">p. 5</span></li>
+  <li><strong>Disk arithmetic:</strong> hard disks have an MTTF of roughly 10–50 years, so a cluster with 10,000 disks should expect about one disk to die per day. <span class="pg">p. 5</span></li>
+  <li><strong>First response, hardware redundancy:</strong> RAID disks, dual power supplies, hot-swappable CPUs, batteries and diesel generators. It can't prevent every failure, but it's well understood and can keep a machine up for years. <span class="pg">pp. 5–6</span></li>
+  <li><strong>Why that used to be enough:</strong> total failure of one machine was rare, and restoring a backup onto a new machine quickly was acceptable for most apps. Only apps that absolutely needed high availability had multi-machine redundancy. <span class="pg">p. 6</span></li>
+  <li><strong>Why it isn't any more:</strong> more machines means proportionally more hardware faults. On cloud platforms such as AWS, VM instances can vanish without warning, because the platform favours flexibility and elasticity over single-machine reliability. <span class="pg">p. 6</span></li>
+  <li><strong>The shift:</strong> toward software fault tolerance that survives the loss of whole machines. A bonus for operations is <em>rolling</em> patches (e.g. OS security updates) one node at a time with no system-wide downtime, where a single server needs planned downtime to reboot. <span class="pg">p. 6</span></li>
+</ul>
+
+<h3>Software errors</h3>
+<ul>
+  <li><strong>Hardware faults are mostly independent:</strong> one disk failing doesn't imply another will, apart from weak correlations such as rack temperature. <span class="pg">p. 6</span></li>
+  <li><strong>Software faults are systematic:</strong> they're harder to anticipate and <em>correlated across nodes</em>, so they cause many more system failures than uncorrelated hardware faults. <span class="pg">p. 6</span></li>
+  <li><strong>Example, a bug on bad input:</strong> it crashes every app server instance. The leap second on June 30, 2012 made many applications hang at once because of a Linux kernel bug. <span class="pg">p. 6</span></li>
+  <li><strong>Example, a runaway process:</strong> it uses up a shared resource such as CPU time, memory, disk space or network bandwidth. <span class="pg">p. 6</span></li>
+  <li><strong>Example, a dependency degrades:</strong> a service you rely on slows down, stops responding or returns corrupted responses. <span class="pg">p. 7</span></li>
+  <li><strong>Example, cascading failures:</strong> a small fault in one component triggers faults in others, and so on. <span class="pg">p. 7</span></li>
+  <li><strong>Dormant assumptions:</strong> such bugs often sleep for a long time until unusual circumstances show that the software assumed something about its environment that has stopped being true. <span class="pg">p. 7</span></li>
+  <li><strong>No quick fix, many small helps:</strong> think carefully about assumptions and interactions, test thoroughly, isolate processes, let processes crash and restart, and measure, monitor and analyze production behaviour. <span class="pg">p. 7</span></li>
+  <li><strong>Self-checking guarantees:</strong> if the system promises something (e.g. a message queue's messages in equal messages out), it can check that continuously while running and alert on any discrepancy. <span class="pg">p. 7</span></li>
+</ul>
+<div class="trap"><strong>The correlated-fault trap:</strong> redundancy protects against independent faults. A software bug that hits <em>every</em> node with the same input defeats it, because all replicas fail together. <span class="pg">p. 6</span></div>
+
+<h3>Human errors</h3>
+<ul>
+  <li><strong>Humans are unreliable:</strong> in one study of large internet services, operator configuration errors were the leading cause of outages. Hardware faults (servers or network) played a role in only 10–25% of outages. <span class="pg">p. 7</span></li>
+  <li><strong>Minimize opportunities for error:</strong> well-designed abstractions, APIs and admin interfaces make the right thing easy and the wrong thing hard. <span class="pg">p. 7</span></li>
+  <li><strong>Decouple mistakes from impact:</strong> give people full-featured non-production <em>sandbox</em> environments where they can experiment with real data without affecting real users. <span class="pg">p. 7</span></li>
+  <li><strong>Test at all levels:</strong> unit tests, whole-system integration tests and manual tests. Automated tests are especially good for corner cases that rarely arise in normal operation. <span class="pg">p. 7</span></li>
+  <li><strong>Make recovery quick and easy:</strong> fast rollback of configuration changes, gradual rollout of new code (so bugs hit only a few users), and tools to recompute data if an old computation was wrong. <span class="pg">p. 8</span></li>
+  <li><strong>Detailed, clear monitoring (telemetry):</strong> performance metrics and error rates give early warnings, show when assumptions or constraints are violated, and help diagnose problems. The book compares this to tracking a rocket after launch. <span class="pg">p. 8</span></li>
+  <li><strong>Good management and training:</strong> important, but out of the book's scope. <span class="pg">p. 8</span></li>
+</ul>
+<div class="trap"><strong>The over-restrictive interface trap:</strong> if the interface is too restrictive, people work around it, and the protection it was meant to give is lost. Getting this balance right is tricky. <span class="pg">p. 7</span></div>
+
+<div class="tbl"><table>
+  <tr><th>Fault type</th><th>Character</th><th>Examples</th><th>Main defences</th></tr>
+  <tr><td>Hardware <span class="pg">pp. 5–6</span></td><td>Random, mostly uncorrelated</td><td>Disk crash (one per day per 10,000 disks), bad RAM, power loss, unplugged cable, cloud VM vanishing</td><td>Component redundancy, then software tolerance of whole-machine loss</td></tr>
+  <tr><td>Software <span class="pg">pp. 6–7</span></td><td>Systematic, correlated across nodes, often dormant</td><td>Leap-second kernel bug, runaway process, slow dependency, cascading failure</td><td>Question assumptions, testing, process isolation, crash and restart, monitoring, self-checks</td></tr>
+  <tr><td>Human <span class="pg">pp. 7–8</span></td><td>Inevitable, the leading cause of outages in the cited study</td><td>Operator configuration errors</td><td>Good interfaces, sandboxes, testing, quick rollback, gradual rollout, telemetry</td></tr>
+</table></div>
+<p class="note">Note: table assembled for these notes from the three subsections and the summary. <span class="pg">p. 20</span></p>
+
+<h3>How important is reliability?</h3>
+<ul>
+  <li><strong>Not just for critical systems:</strong> nuclear plants and air traffic control aren't the only ones. Bugs in business apps cost productivity (plus legal risk if figures are reported wrongly), and e-commerce outages cost revenue and reputation. <span class="pg">p. 8</span></li>
+  <li><strong>Responsibility to users:</strong> picture a parent whose photo app holds every picture and video of their children. If that database were corrupted, would they know how to restore a backup? <span class="pg">p. 8</span></li>
+</ul>
+<div class="trap"><strong>The unconscious corner-cutting trap:</strong> sacrificing reliability can be legitimate, for a prototype in an unproven market (development cost) or a service with very thin margins (operational cost). Just be very aware of when you're doing it. <span class="pg">p. 8</span></div>
+
+<!-- ============================================================ -->
+<h2 id="s4">4. Scalability: describing load</h2>
+<ul>
+  <li><strong>Reliable today, not necessarily tomorrow:</strong> a common reason for degradation is more load, e.g. growing from 10,000 to 100,000 concurrent users or from 1 million to 10 million, or processing much more data. <span class="pg">p. 8</span></li>
+  <li><strong>Scalability:</strong> a system's ability to cope with increased load. <span class="pg">p. 8</span></li>
+  <li><strong>The real question:</strong> if the system grows in a <em>particular way</em>, what are our options for coping, and how do we add computing resources? <span class="pg">p. 9</span></li>
+</ul>
+<div class="trap"><strong>The "X is scalable" trap:</strong> scalability isn't a one-dimensional label. Saying "X scales" or "Y doesn't scale" means nothing until you say which kind of growth you mean. <span class="pg">pp. 8–9</span></div>
+
+<h3>Load parameters</h3>
+<ul>
+  <li><strong>Describe current load first:</strong> only then can you ask growth questions such as "what if load doubles?". Use a few numbers called <em>load parameters</em>. <span class="pg">p. 9</span></li>
+  <li><strong>Which parameters depends on the architecture:</strong> requests per second to a web server, the database's read/write ratio, simultaneously active users in a chat room, cache hit rate, or something else. <span class="pg">p. 9</span></li>
+  <li><strong>Average or extremes:</strong> sometimes the average case matters, and sometimes a few extreme cases dominate the bottleneck. <span class="pg">p. 9</span></li>
+</ul>
+
+<h3>The Twitter example (data from November 2012)</h3>
+<ul>
+  <li><strong>Post tweet:</strong> a user publishes a message to their followers. 4.6k requests/sec on average, over 12k at peak. <span class="pg">p. 9</span></li>
+  <li><strong>Home timeline:</strong> a user views recent tweets from the people they follow. 300k requests/sec. <span class="pg">p. 9</span></li>
+  <li><strong>Volume isn't the problem, fan-out is:</strong> 12k writes/sec is fairly easy. The challenge is that each user follows many people and is followed by many. <span class="pg">p. 9</span></li>
+  <li><strong>Fan-out (footnote):</strong> a term borrowed from electronics, where it's the number of gate inputs driven by one output. In transaction processing it means how many requests to other services one incoming request needs. <span class="pg">p. 9</span></li>
+  <li><strong>Approach 1, merge on read:</strong> posting inserts the tweet into a global collection. Reading a timeline looks up everyone the user follows, finds their recent tweets and merges them by time. In SQL that's a join of <code>tweets</code>, <code>users</code> and <code>follows</code> filtered on the current user as follower. <span class="pg">pp. 9–10</span></li>
+  <li><strong>Approach 2, fan-out on write:</strong> keep a cache of each user's home timeline, like a mailbox. Posting looks up all the poster's followers and inserts the tweet into each of their timeline caches, so reads are cheap because the result is precomputed. <span class="pg">p. 10</span></li>
+</ul>
+
+<figure>
+  <!-- canvas 800x270. divider x400 dashed y40..262. ttl y28 at x200 / x600.
+       Panel 1: Post x20 y60 w150 h50 (cy85); Global tweets x220 y60 w160 (bottom 110, cx300); Read x20 y200 w150 h50 (cy225, orange).
+         M170 85 H218; M170 225 H300 V112 (orange). label (235,170) range 185..286.
+       Panel 2: Post x420 y60 w150 (orange); Timeline caches x620 y60 w170 (cx705, bottom 110); Read x420 y200 w150 (blue).
+         M570 85 H618 (orange); M570 225 H705 V112 (blue). label (637,215) range 590..684. -->
+  <svg viewBox="0 0 800 270" role="img" aria-label="Twitter approach 1 versus approach 2">
+    <defs><marker id="c1a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <text class="ttl" x="200" y="28">(1) MERGE ON READ</text>
+    <text class="ttl" x="600" y="28">(2) FAN-OUT ON WRITE</text>
+    <path class="life" d="M400 40 V262"/>
+
+    <rect class="box" x="20" y="60" width="150" height="50" rx="8"/>
+    <text class="lbl" x="95" y="81">Post tweet</text><text class="sub" x="95" y="100">1 insert</text>
+    <rect class="box" x="220" y="60" width="160" height="50" rx="8"/>
+    <text class="lbl" x="300" y="81">Global tweets</text><text class="sub" x="300" y="100">all users</text>
+    <rect class="box o" x="20" y="200" width="150" height="50" rx="8"/>
+    <text class="lbl" x="95" y="221">Read timeline</text><text class="sub o" x="95" y="240">300k/s</text>
+    <path class="w" d="M170 85 H218" marker-end="url(#c1a3)"/>
+    <path class="w o" d="M170 225 H300 V112" marker-end="url(#c1a3)"/>
+    <text class="sub o" x="235" y="170">join per read</text>
+
+    <rect class="box o" x="420" y="60" width="150" height="50" rx="8"/>
+    <text class="lbl" x="495" y="81">Post tweet</text><text class="sub o" x="495" y="100">× followers</text>
+    <rect class="box b" x="620" y="60" width="170" height="50" rx="8"/>
+    <text class="lbl" x="705" y="81">Timeline caches</text><text class="sub" x="705" y="100">one per user</text>
+    <rect class="box b" x="420" y="200" width="150" height="50" rx="8"/>
+    <text class="lbl" x="495" y="221">Read timeline</text><text class="sub b" x="495" y="240">precomputed</text>
+    <path class="w o" d="M570 85 H618" marker-end="url(#c1a3)"/>
+    <path class="w b" d="M570 225 H705 V112" marker-end="url(#c1a3)"/>
+    <text class="sub b" x="637" y="215">cheap lookup</text>
+  </svg>
+  <figcaption>Figure 3: Approach 1 does the work when a timeline is read, which is the 300k/s operation. Approach 2 moves the work to posting, which is rarer, so reads become a cheap lookup (after book Figs. 1-2 and 1-3).</figcaption>
+</figure>
+
+<ul>
+  <li><strong>Why Twitter switched to approach 2:</strong> version 1 struggled with the load of timeline queries. Tweets are published at a rate almost two orders of magnitude lower than timelines are read, so doing more at write time and less at read time pays off. <span class="pg">p. 10</span></li>
+  <li><strong>The cost of approach 2:</strong> a tweet reaches about 75 followers on average, so 4.6k tweets/sec become 345k writes/sec to timeline caches. <span class="pg">p. 10</span></li>
+  <li><strong>The averages hide skew:</strong> follower counts vary wildly, and some users have over 30 million followers. One tweet can mean 30+ million timeline writes, and Twitter aims to deliver within 5 seconds. <span class="pg">pp. 10–11</span></li>
+  <li><strong>The key load parameter:</strong> the <em>distribution of followers per user</em>, perhaps weighted by how often each user tweets, because it sets the fan-out load. Apply the same kind of reasoning to your own app. <span class="pg">p. 11</span></li>
+  <li><strong>The final twist, a hybrid:</strong> most users' tweets are still fanned out on write. A few users with huge followings are excepted, and their tweets are fetched and merged at read time as in approach 1. This gives consistently good performance. <span class="pg">p. 11</span></li>
+</ul>
+
+<figure>
+  <!-- canvas 800x295. Row1 y40..96 (cy68): Post x20 w160; All tweets x230 w150; Timeline caches x460 w170 (bottom 96).
+       Row2 y190..246 (cy218): Celebrity tweets x230 w150; Read timeline x560 w180.
+       Post->All M180 68 H228. All->Caches M380 68 H458 (orange), label (419,30).
+       Caches->Read M600 98 V188 (blue), label (660,145) range 613..707.
+       Post->Celebrity M100 96 V218 H228, labels (165,150),(165,166) range 118..212.
+       Celebrity->Read M380 218 H558 (blue, pulse), label (470,208) range 415..525.
+       footer (400,282). -->
+  <svg viewBox="0 0 800 295" role="img" aria-label="Twitter load parameters and the hybrid approach">
+    <defs><marker id="c1a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <rect class="box" x="20" y="40" width="160" height="56" rx="8"/>
+    <text class="lbl" x="100" y="64">Post tweet</text><text class="sub" x="100" y="84">4.6k/s, 12k peak</text>
+    <rect class="box" x="230" y="40" width="150" height="56" rx="8"/>
+    <text class="lbl" x="305" y="64">All tweets</text><text class="sub" x="305" y="84">normal users</text>
+    <rect class="box b" x="460" y="40" width="170" height="56" rx="8"/>
+    <text class="lbl" x="545" y="64">Timeline caches</text><text class="sub" x="545" y="84">one per follower</text>
+    <rect class="box" x="230" y="190" width="150" height="56" rx="8"/>
+    <text class="lbl" x="305" y="214">Celebrity tweets</text><text class="sub" x="305" y="234">not fanned out</text>
+    <rect class="box b" x="560" y="190" width="180" height="56" rx="8"/>
+    <text class="lbl" x="650" y="214">Read timeline</text><text class="sub" x="650" y="234">website, API</text>
+
+    <path class="w" d="M180 68 H228" marker-end="url(#c1a4)"/>
+    <path class="w o" d="M380 68 H458" marker-end="url(#c1a4)"/>
+    <text class="sub o" x="419" y="30">345k writes/s</text>
+    <path class="w b" d="M600 98 V188" marker-end="url(#c1a4)"/>
+    <text class="sub b" x="660" y="145">300k reads/s</text>
+    <path class="w" d="M100 96 V218 H228" marker-end="url(#c1a4)"/>
+    <text class="sub" x="165" y="150">celebrities</text>
+    <text class="sub" x="165" y="166">skip fan-out</text>
+    <path id="c1p2" class="w b" d="M380 218 H558" marker-end="url(#c1a4)"/>
+    <text class="sub b" x="470" y="208">merged at read</text>
+    <circle class="pulse" r="6"><animateMotion dur="1.8s" repeatCount="indefinite"><mpath href="#c1p2"/></animateMotion></circle>
+    <text class="sub" x="400" y="282">avg 75 followers per tweet; some users have 30M+</text>
+  </svg>
+  <figcaption>Figure 4: Twitter's load parameters (Nov 2012). The orange fan-out turns 4.6k posts/s into 345k cache writes/s. In the hybrid, celebrities' tweets skip that step and are merged into the timeline when it is read (after book Fig. 1-3, plus the hybrid described on p. 11).</figcaption>
+</figure>
+
+<div class="tbl"><table>
+  <tr><th>Approach</th><th>Work at post time</th><th>Work at read time</th><th>Weak spot / outcome</th></tr>
+  <tr><td>1. Merge on read <span class="pg">p. 9</span></td><td>One insert</td><td>Look up followees, fetch and merge their tweets</td><td>Couldn't keep up with timeline reads <span class="pg">p. 10</span></td></tr>
+  <tr><td>2. Fan-out on write <span class="pg">p. 10</span></td><td>Insert into every follower's timeline cache</td><td>Read one precomputed cache</td><td>Users with 30M+ followers make posting very expensive <span class="pg">pp. 10–11</span></td></tr>
+  <tr class="hl"><td>Hybrid ★ <span class="pg">p. 11</span></td><td>Fan out for most users, skip celebrities</td><td>Cached timeline plus celebrity tweets merged in</td><td>Consistently good performance</td></tr>
+</table></div>
+
+<!-- ============================================================ -->
+<h2 id="s5">5. Scalability: describing performance</h2>
+<ul>
+  <li><strong>Two ways to ask about growth:</strong> (a) raise a load parameter with resources fixed and see what happens to performance; (b) raise a load parameter and ask how many more resources keep performance unchanged. Both need performance numbers. <span class="pg">p. 11</span></li>
+  <li><strong>Batch systems care about throughput:</strong> e.g. Hadoop, measured in records per second or total job time on a dataset of a given size. <span class="pg">p. 11</span></li>
+  <li><strong>Batch running time (footnote):</strong> ideally dataset size divided by throughput, but in practice longer because of skew (uneven data across workers) and waiting for the slowest task. <span class="pg">p. 11</span></li>
+  <li><strong>Online systems care about response time:</strong> the time between a client sending a request and receiving the response. <span class="pg">p. 11</span></li>
+</ul>
+
+<h3>Latency vs response time (sidebar)</h3>
+<ul>
+  <li><strong>Not synonyms:</strong> <em>response time</em> is what the client sees: the <em>service time</em> (actually processing) plus network delays plus queueing delays. <span class="pg">p. 12</span></li>
+  <li><strong>Latency:</strong> the time a request spends <em>waiting</em> to be handled, while it is latent and awaiting service. <span class="pg">p. 12</span></li>
+</ul>
+<figure>
+  <!-- canvas 800x175. segments y60..110 (h50): Network x40 w130; Queueing x170 w230 (orange); Service x400 w220 (blue); Network x620 w140.
+       top bracket M40 52 V40 H760 V52, label (400,30). bottom bracket M170 118 V130 H400 V118, label (285,152) range 168..402. -->
+  <svg viewBox="0 0 800 175" role="img" aria-label="Response time is network, queueing and service time">
+    <path class="w" d="M40 52 V40 H760 V52"/>
+    <text class="sub" x="400" y="30">response time (what the client sees)</text>
+    <rect class="box" x="40" y="60" width="130" height="50" rx="6"/><text class="lbl" x="105" y="90">Network</text>
+    <rect class="box o" x="170" y="60" width="230" height="50" rx="6"/><text class="lbl" x="285" y="90">Queueing delay</text>
+    <rect class="box b" x="400" y="60" width="220" height="50" rx="6"/><text class="lbl" x="510" y="90">Service time</text>
+    <rect class="box" x="620" y="60" width="140" height="50" rx="6"/><text class="lbl" x="690" y="90">Network</text>
+    <path class="w o" d="M170 118 V130 H400 V118"/>
+    <text class="sub o" x="285" y="152">latency: awaiting service</text>
+  </svg>
+  <figcaption>Figure 5: Response time includes everything between sending and receiving. Latency is only the waiting part. Note: the order and widths are illustrative, drawn for these notes from the p. 12 sidebar.</figcaption>
+</figure>
+
+<h3>Response time is a distribution</h3>
+<ul>
+  <li><strong>It varies every time:</strong> even the same request repeated gives slightly different response times, so treat response time as a <em>distribution</em> you measure, not a single number. <span class="pg">p. 12</span></li>
+  <li><strong>Outliers:</strong> most requests are fast, but some take much longer. Some are inherently costly (more data). <span class="pg">p. 12</span></li>
+  <li><strong>Random extra latency:</strong> a context switch to a background process, a lost packet and TCP retransmission, a garbage-collection pause, a page fault that forces a disk read, even mechanical vibration in the server rack. <span class="pg">p. 12</span></li>
+  <li><strong>Mean:</strong> "average" usually means the arithmetic mean (sum of n values divided by n). It's a poor measure of "typical" response time because it doesn't say how many users actually saw that delay. <span class="pg">p. 12</span></li>
+  <li><strong>Median (p50):</strong> sort the response times and take the halfway point. If the median is 200 ms, half the requests are faster and half slower, so it's a good measure of how long users typically wait. <span class="pg">pp. 12–13</span></li>
+  <li><strong>High percentiles (p95, p99, p999):</strong> thresholds that 95%, 99% or 99.9% of requests beat. If p95 is 1.5 s, then 95 of 100 requests take under 1.5 s and 5 take 1.5 s or more. These show how bad your outliers are. <span class="pg">p. 13</span></li>
+</ul>
+
+<figure>
+  <!-- canvas 800x310. 40 bars x from 160 step 15.6 w11, baseline y280 (bars group translated +20).
+       values median 54.5 -> y225.5; mean 69.85 -> y210; p95 215 -> y65; p99 250 -> y30.
+       lines x150..785; labels in left column centre x80 (x33..127). footer (470,302). -->
+  <svg viewBox="0 0 800 310" role="img" aria-label="Response times of 40 requests with mean and percentiles">
+    <g transform="translate(0,20)" style="fill:var(--line)">
+      <rect x="160" y="207" width="11" height="53"/> <rect x="175.6" y="221" width="11" height="39"/> <rect x="191.2" y="230" width="11" height="30"/> <rect x="206.8" y="211" width="11" height="49"/> <rect x="222.4" y="60" width="11" height="200"/> <rect x="238" y="80" width="11" height="180"/> <rect x="253.6" y="140" width="11" height="120"/> <rect x="269.2" y="196" width="11" height="64"/> <rect x="284.8" y="226" width="11" height="34"/> <rect x="300.4" y="110" width="11" height="150"/> <rect x="316" y="195" width="11" height="65"/> <rect x="331.6" y="228" width="11" height="32"/> <rect x="347.2" y="200" width="11" height="60"/> <rect x="362.8" y="215" width="11" height="45"/> <rect x="378.4" y="200" width="11" height="60"/> <rect x="394" y="216" width="11" height="44"/> <rect x="409.6" y="200" width="11" height="60"/> <rect x="425.2" y="229" width="11" height="31"/> <rect x="440.8" y="200" width="11" height="60"/> <rect x="456.4" y="221" width="11" height="39"/> <rect x="472" y="218" width="11" height="42"/> <rect x="487.6" y="216" width="11" height="44"/> <rect x="503.2" y="200" width="11" height="60"/> <rect x="518.8" y="194" width="11" height="66"/> <rect x="534.4" y="10" width="11" height="250"/> <rect x="550" y="195" width="11" height="65"/> <rect x="565.6" y="197" width="11" height="63"/> <rect x="581.2" y="220" width="11" height="40"/> <rect x="596.8" y="205" width="11" height="55"/> <rect x="612.4" y="206" width="11" height="54"/> <rect x="628" y="206" width="11" height="54"/> <rect x="643.6" y="205" width="11" height="55"/> <rect x="659.2" y="196" width="11" height="64"/> <rect x="674.8" y="203" width="11" height="57"/> <rect x="690.4" y="45" width="11" height="215"/> <rect x="706" y="222" width="11" height="38"/> <rect x="721.6" y="230" width="11" height="30"/> <rect x="737.2" y="226" width="11" height="34"/> <rect x="752.8" y="214" width="11" height="46"/> <rect x="768.4" y="213" width="11" height="47"/>
+    </g>
+    <path class="w" d="M150 280 H785"/>
+    <path class="w b" d="M150 225.5 H785"/><text class="sub b" x="80" y="232">median (p50)</text>
+    <path class="w" d="M150 210 H785"/><text class="sub" x="80" y="212">mean</text>
+    <path class="w o" d="M150 65 H785"/><text class="sub o" x="80" y="69">p95</text>
+    <path class="w o" d="M150 30 H785"/><text class="sub o" x="80" y="34">p99</text>
+    <text class="sub" x="470" y="302">each bar = one request (illustrative values)</text>
+  </svg>
+  <figcaption>Figure 6: A few slow outliers pull the mean above the median, so the mean describes no real user's experience. The high percentiles show how slow the tail is. Note: the bar heights are made up for illustration and are not the book's data (after book Fig. 1-4).</figcaption>
+</figure>
+
+<div class="tbl"><table>
+  <tr><th>Metric</th><th>Tells you</th><th>Caveat</th></tr>
+  <tr><td>Mean (average)</td><td>Sum ÷ n</td><td>Doesn't say how many users actually saw that delay <span class="pg">p. 12</span></td></tr>
+  <tr class="hl"><td>Median (p50) ★</td><td>The typical wait. Half are faster, half slower</td><td>It's per request. Across many requests in a session, the chance that at least one is slower than the median is well over 50% <span class="pg">p. 13</span></td></tr>
+  <tr class="hl"><td>p95 / p99 / p999 (tail) ★</td><td>How bad the outliers are</td><td>Very high percentiles are noisy and costly to improve <span class="pg">p. 13</span></td></tr>
+</table></div>
+
+<h3>Why tail latencies matter</h3>
+<ul>
+  <li><strong>They affect real users:</strong> Amazon sets internal service response-time requirements at p999, even though that affects only 1 request in 1,000. <span class="pg">p. 13</span></li>
+  <li><strong>The slowest customers are the best ones:</strong> the slowest requests often come from customers with the most data, i.e. those who've made many purchases. <span class="pg">p. 13</span></li>
+  <li><strong>Speed affects revenue:</strong> Amazon observed that 100 ms more response time cuts sales by 1%. Others report that a 1-second slowdown cuts a customer-satisfaction metric by 16%. <span class="pg">p. 13</span></li>
+  <li><strong>But not p9999:</strong> Amazon judged optimizing the slowest 1 in 10,000 too expensive for too little benefit. Very high percentiles are easily hit by random events you can't control, and the returns diminish. <span class="pg">p. 13</span></li>
+  <li><strong>SLOs and SLAs:</strong> contracts that define expected performance and availability, often in percentiles. Example: the service counts as up if median &lt; 200 ms and p99 &lt; 1 s, and it must be up at least 99.9% of the time. Clients know what to expect and can demand a refund if it's missed. <span class="pg">p. 13</span></li>
+  <li><strong>Queueing dominates the tail:</strong> a server handles only a few things in parallel (e.g. limited by CPU cores), so a few slow requests hold up the ones behind them. This is <em>head-of-line blocking</em>. <span class="pg">pp. 13–14</span></li>
+</ul>
+<div class="trap"><strong>The server-side measurement trap:</strong> because of head-of-line blocking, a fast request can still look slow to the client, which waited behind a slow one. Measure response times on the <em>client</em> side. <span class="pg">p. 14</span></div>
+<div class="trap"><strong>The polite load-generator trap:</strong> when load testing, the client must keep sending requests regardless of response time. If it waits for each response before sending the next, the queues stay artificially short and the measurements are skewed. <span class="pg">p. 14</span></div>
+
+<h3>Percentiles in practice</h3>
+<ul>
+  <li><strong>Backend fan-out amplifies the tail:</strong> when one end-user request calls several backends, even in parallel, it waits for the slowest call. The more calls per request, the more likely at least one is slow, so a larger share of end-user requests are slow. <span class="pg">p. 14</span></li>
+</ul>
+<figure>
+  <!-- canvas 800x265. scale 1px per ms, x0=150. rows (cy): B1 40, B2 66, B3 92, B4 118, B5 144, B6 170, B7 196, end-user 232.
+       bars h18 at cy-9. labels left centre x75 (40..110). ms labels at bar end +30.
+       dashed life x637 y25..245; top note (637,16) range 532..742. -->
+  <svg viewBox="0 0 800 265" role="img" aria-label="One slow backend call slows the whole end-user request">
+    <text class="sub o" x="637" y="16">slowest call sets the total</text>
+    <path class="life" d="M637 25 V245"/>
+    <text class="sub" x="75" y="44">backend 1</text><rect class="box" x="150" y="31" width="92" height="18" rx="3"/><text class="sub" x="272" y="44">92 ms</text>
+    <text class="sub" x="75" y="70">backend 2</text><rect class="box" x="150" y="57" width="76" height="18" rx="3"/><text class="sub" x="256" y="70">76 ms</text>
+    <text class="sub" x="75" y="96">backend 3</text><rect class="box" x="150" y="83" width="103" height="18" rx="3"/><text class="sub" x="287" y="96">103 ms</text>
+    <text class="sub" x="75" y="122">backend 4</text><rect class="box" x="150" y="109" width="143" height="18" rx="3"/><text class="sub" x="327" y="122">143 ms</text>
+    <text class="sub" x="75" y="148">backend 5</text><rect class="box" x="150" y="135" width="86" height="18" rx="3"/><text class="sub" x="266" y="148">86 ms</text>
+    <text class="sub o" x="75" y="174">backend 6</text><rect class="box o" x="150" y="161" width="487" height="18" rx="3"/><text class="sub o" x="672" y="174">487 ms</text>
+    <text class="sub" x="75" y="200">backend 7</text><rect class="box" x="150" y="187" width="133" height="18" rx="3"/><text class="sub" x="317" y="200">133 ms</text>
+    <text class="lbl" x="75" y="237">end-user</text><rect class="box o" x="150" y="222" width="487" height="20" rx="3"/><text class="sub o" x="672" y="237">487 ms</text>
+  </svg>
+  <figcaption>Figure 7: A web app makes 7 backend calls in parallel. Six finish in 76–143 ms, but the end-user request takes 487 ms because it must wait for backend 6 (after book Fig. 1-5).</figcaption>
+</figure>
+<ul>
+  <li><strong>Percentiles on dashboards:</strong> compute them continuously, e.g. over a rolling window of the last ten minutes, recomputed every minute and plotted. <span class="pg">p. 14</span></li>
+  <li><strong>Naive vs efficient:</strong> the naive way keeps every response time in the window and sorts the list each minute. Cheaper approximations include <em>forward decay</em>, <em>t-digest</em> and <em>HdrHistogram</em>. <span class="pg">p. 14</span></li>
+</ul>
+<p class="flow">record each response time → rolling 10-min window → every minute compute p50/p95/p99… (sort, or t-digest / HdrHistogram) → plot <span class="pg">p. 14</span></p>
+<div class="trap"><strong>The averaged-percentiles trap:</strong> averaging percentiles (to lower time resolution or to combine machines) is mathematically meaningless. To aggregate response-time data correctly, <em>add the histograms</em>. <span class="pg">p. 14</span></div>
+
+<!-- ============================================================ -->
+<h2 id="s6">6. Approaches for coping with load</h2>
+<ul>
+  <li><strong>The question:</strong> how do we keep performance good as load parameters grow? <span class="pg">p. 15</span></li>
+  <li><strong>Rethink at each order of magnitude:</strong> an architecture suited to one level of load is unlikely to handle ten times as much. A fast-growing service will probably need rethinking at each 10× increase, maybe more often. <span class="pg">p. 15</span></li>
+  <li><strong>Elastic vs manual scaling:</strong> some systems add computing resources automatically when load rises (<em>elastic</em>), and others are scaled manually by a human who analyzes capacity. Elastic helps with very unpredictable load. Manual is simpler, with fewer operational surprises. <span class="pg">p. 15</span></li>
+  <li><strong>Stateless vs stateful:</strong> spreading stateless services across machines is fairly easy. Distributing a stateful data system adds a lot of complexity, so the usual advice until recently was to scale the database up on one node until cost or high-availability needs forced distribution. <span class="pg">p. 16</span></li>
+  <li><strong>That may change:</strong> as distributed tools and abstractions improve, distributed data systems could become the default even for modest data or traffic. The book judges them on scalability, ease of use and maintainability. <span class="pg">p. 16</span></li>
+</ul>
+<div class="tbl"><table>
+  <tr><th>Option</th><th>What it is</th><th>Trade-off</th></tr>
+  <tr><td>Scale up (vertical)</td><td>Move to a more powerful machine</td><td>Simpler (one machine), but high-end machines get very expensive <span class="pg">p. 15</span></td></tr>
+  <tr><td>Scale out (horizontal, <em>shared-nothing</em>)</td><td>Spread load across many smaller machines</td><td>Unavoidable for very intensive workloads. Stateful data gets much more complex <span class="pg">pp. 15–16</span></td></tr>
+  <tr class="hl"><td>Pragmatic mix ★</td><td>e.g. several fairly powerful machines</td><td>Can be simpler and cheaper than many small VMs <span class="pg">p. 15</span></td></tr>
+</table></div>
+<ul>
+  <li><strong>No magic scaling sauce:</strong> large-scale architectures are highly application-specific. The problem might be read volume, write volume, data size, data complexity, response-time requirements or access patterns, and is usually a mix of these and more. <span class="pg">p. 16</span></li>
+  <li><strong>Same throughput, different systems:</strong> 100,000 requests/sec of 1 kB each looks very different from 3 requests/min of 2 GB each, even though the data throughput is the same. <span class="pg">p. 16</span></li>
+  <li><strong>Built on general-purpose blocks:</strong> even so, scalable architectures use general-purpose building blocks in familiar patterns, which is what the book covers. <span class="pg">p. 16</span></li>
+</ul>
+<div class="trap"><strong>The wrong-assumptions trap:</strong> a scalable architecture is built on assumptions about which operations are common and which are rare, i.e. the load parameters. If those are wrong, the scaling work is wasted at best and harmful at worst. In an early-stage startup or unproven product, iterating quickly on features usually matters more than scaling for hypothetical load. <span class="pg">p. 16</span></div>
+
+<!-- ============================================================ -->
+<h2 id="s7">7. Maintainability</h2>
+<ul>
+  <li><strong>Most cost is after launch:</strong> fixing bugs, keeping systems running, investigating failures, adapting to new platforms and use cases, repaying technical debt and adding features. <span class="pg">p. 16</span></li>
+  <li><strong>Nobody likes legacy:</strong> it can mean fixing others' mistakes, outdated platforms, or systems forced into jobs they weren't built for. Each legacy system is unpleasant in its own way, so general advice is hard. <span class="pg">pp. 16–17</span></li>
+  <li><strong>Avoid creating legacy:</strong> design to minimize pain during maintenance, guided by three principles. <span class="pg">p. 17</span></li>
+</ul>
+<div class="tbl"><table>
+  <tr><th>Principle</th><th>Make it easy for…</th><th>Key idea</th></tr>
+  <tr><td>Operability <span class="pg">p. 17</span></td><td>operations teams to keep it running smoothly</td><td>Visibility, automation, predictability</td></tr>
+  <tr><td>Simplicity <span class="pg">p. 17</span></td><td>new engineers to understand it</td><td>Remove accidental complexity. This is not the same as a simple UI</td></tr>
+  <tr><td>Evolvability <span class="pg">p. 17</span></td><td>future engineers to change it for unanticipated uses</td><td>Also called extensibility, modifiability or plasticity</td></tr>
+</table></div>
+<p class="note">As with reliability and scalability, there are no quick answers. The idea is to keep these principles in mind while designing. <span class="pg">p. 17</span></p>
+
+<h3>Operability: making life easy for operations</h3>
+<ul>
+  <li><strong>Operations can make or break it:</strong> a quoted view says good operations can often work around bad software, but good software can't run reliably with bad operations. Automation helps, but humans must set it up and check that it works. <span class="pg">p. 17</span></li>
+  <li><strong>What a good ops team does:</strong> <span class="pg">pp. 17–18</span>
+    <ul>
+      <li>monitor system health and quickly restore service when it's in a bad state</li>
+      <li>track down causes of failures or degraded performance</li>
+      <li>keep software and platforms up to date, including security patches</li>
+      <li>watch how systems affect each other, to stop a harmful change before it does damage</li>
+      <li>anticipate future problems, e.g. capacity planning</li>
+      <li>establish good practices and tools for deployment and configuration management</li>
+      <li>do complex maintenance such as moving an app to another platform</li>
+      <li>maintain security as configuration changes</li>
+      <li>define processes that keep production predictable and stable</li>
+      <li>preserve organizational knowledge as people come and go</li>
+    </ul>
+  </li>
+  <li><strong>Goal:</strong> make routine tasks easy so the team can focus on high-value work. <span class="pg">p. 18</span></li>
+  <li><strong>What a data system can do to help:</strong> <span class="pg">p. 18</span>
+    <ul>
+      <li>good monitoring, giving visibility into runtime behaviour and internals</li>
+      <li>support for automation and integration with standard tools</li>
+      <li>no dependence on individual machines, so they can be taken down for maintenance while the system keeps running</li>
+      <li>good documentation and an easy operational model ("if I do X, Y will happen")</li>
+      <li>good defaults that admins can override</li>
+      <li>self-healing where appropriate, with manual control still available</li>
+      <li>predictable behaviour with few surprises</li>
+    </ul>
+  </li>
+</ul>
+
+<h3>Simplicity: managing complexity</h3>
+<ul>
+  <li><strong>Big ball of mud:</strong> small projects can have simple, expressive code, but large ones often become complex and hard to understand. That slows everyone and raises maintenance cost. A project stuck in complexity is called a <em>big ball of mud</em>. <span class="pg">p. 18</span></li>
+  <li><strong>Symptoms:</strong> state-space explosion, tight coupling between modules, tangled dependencies, inconsistent naming and terms, hacks for performance, and special cases that work around problems elsewhere. <span class="pg">pp. 18–19</span></li>
+  <li><strong>Costs:</strong> budgets and schedules overrun, and changes are more likely to add bugs because hidden assumptions, unintended consequences and unexpected interactions are easy to miss. Reducing complexity greatly improves maintainability, so simplicity should be a key goal. <span class="pg">p. 19</span></li>
+  <li><strong>Accidental complexity:</strong> simpler doesn't have to mean fewer features. Moseley and Marks call complexity <em>accidental</em> when it isn't inherent in the problem as users see it and comes only from the implementation. <span class="pg">p. 19</span></li>
+  <li><strong>Abstraction is the best tool:</strong> a good abstraction hides lots of detail behind a clean façade and can be reused across many apps. Reuse is more efficient than reimplementing, and improvements to the shared component benefit every user of it. <span class="pg">p. 19</span></li>
+  <li><strong>Examples:</strong> high-level languages hide machine code, CPU registers and syscalls. SQL hides on-disk and in-memory data structures, concurrent requests from other clients, and inconsistencies after crashes. <span class="pg">p. 19</span></li>
+  <li><strong>Finding good abstractions is hard:</strong> distributed systems have many good algorithms, but it's much less clear how to package them into abstractions that keep complexity manageable. The book watches for such abstractions throughout. <span class="pg">p. 19</span></li>
+</ul>
+
+<h3>Evolvability: making change easy</h3>
+<ul>
+  <li><strong>Requirements are always moving:</strong> you learn new facts, unanticipated use cases appear, business priorities shift, users ask for features, platforms are replaced, laws and regulations change, and growth forces architectural change. <span class="pg">p. 19</span></li>
+  <li><strong>Agile helps, mostly locally:</strong> agile processes and techniques such as TDD and refactoring help in fast-changing environments, but they usually focus on a few source files within one app. <span class="pg">p. 20</span></li>
+  <li><strong>Agility at system level:</strong> the book looks for agility across a whole data system of several apps or services. Example: how would you "refactor" Twitter's timeline architecture from approach 1 to approach 2? <span class="pg">p. 20</span></li>
+  <li><strong>Linked to simplicity:</strong> simple, easy-to-understand systems are usually easier to modify. Agility at data-system level gets its own name: <em>evolvability</em>. <span class="pg">p. 20</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s8">8. Summary</h2>
+<ul>
+  <li><strong>Functional vs non-functional requirements:</strong> functional is what the app does (store, retrieve, search, process data). Non-functional is general properties such as security, reliability, compliance, scalability, compatibility and maintainability. This chapter covered three of them. <span class="pg">p. 20</span></li>
+  <li><strong>Reliability recap:</strong> work correctly despite faults in hardware (random, uncorrelated), software (systematic, hard to handle) and humans (inevitable mistakes). Fault tolerance can hide certain faults from end users. <span class="pg">p. 20</span></li>
+  <li><strong>Scalability recap:</strong> have strategies to keep performance good as load rises. That needs quantitative descriptions of load (Twitter timelines) and performance (response-time percentiles). In a scalable system you can add capacity to stay reliable under high load. <span class="pg">p. 20</span></li>
+  <li><strong>Maintainability recap:</strong> make life better for engineering and operations teams. Good abstractions reduce complexity and ease change. Good operability means visibility into health and effective ways to manage it. <span class="pg">p. 21</span></li>
+  <li><strong>What comes next:</strong> there's no quick answer, but certain patterns and techniques recur. Later chapters examine data systems, and Part III covers multi-component systems like the one in Fig. 1-1. <span class="pg">p. 21</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s9">9. Key terminology</h2>
+<dl class="terms">
+  <dt>Data-intensive application <span class="pg">p. 1</span></dt><dd>An app limited by the amount, complexity or rate of change of its data, not by CPU.</dd>
+  <dt>Data system <span class="pg">p. 2</span></dt><dd>An umbrella term for databases, queues, caches and similar tools, including composite systems built from them.</dd>
+  <dt>Reliability <span class="pg">p. 4</span></dt><dd>Continuing to work correctly even when things go wrong.</dd>
+  <dt>Fault / failure <span class="pg">p. 5</span></dt><dd>One component deviating from its spec, versus the whole system no longer serving the user.</dd>
+  <dt>Fault-tolerant / resilient <span class="pg">p. 4</span></dt><dd>Anticipates certain kinds of fault and copes with them.</dd>
+  <dt>Chaos Monkey <span class="pg">p. 5</span></dt><dd>Netflix's tool that deliberately injects faults to exercise fault-tolerance code.</dd>
+  <dt>MTTF <span class="pg">p. 5</span></dt><dd>Mean time to failure. About 10–50 years for a hard disk.</dd>
+  <dt>Systematic error <span class="pg">p. 6</span></dt><dd>A software fault correlated across nodes, such as a bug triggered by a particular input.</dd>
+  <dt>Cascading failure <span class="pg">p. 7</span></dt><dd>A small fault in one component triggers faults in others.</dd>
+  <dt>Telemetry <span class="pg">p. 8</span></dt><dd>Detailed monitoring (metrics, error rates), named after the term used in other engineering fields.</dd>
+  <dt>Scalability <span class="pg">p. 8</span></dt><dd>Ability to cope with increased load, always relative to a particular kind of growth.</dd>
+  <dt>Load parameters <span class="pg">p. 9</span></dt><dd>The few numbers that describe current load, e.g. requests/sec, read/write ratio, followers per user.</dd>
+  <dt>Fan-out <span class="pg">p. 9</span></dt><dd>The number of requests to other services needed to serve one incoming request.</dd>
+  <dt>Throughput <span class="pg">p. 11</span></dt><dd>Records processed per second, or total job time. The main metric for batch systems.</dd>
+  <dt>Response time / service time / latency <span class="pg">p. 12</span></dt><dd>What the client sees in total / the time actually spent processing / the time spent waiting to be handled.</dd>
+  <dt>Percentile (p50, p95, p99, p999) <span class="pg">pp. 12–13</span></dt><dd>The response time below which that share of requests falls. p50 is the median.</dd>
+  <dt>Tail latency <span class="pg">p. 13</span></dt><dd>High-percentile response times. Note: the book describes the idea as "high percentiles".</dd>
+  <dt>SLO / SLA <span class="pg">p. 13</span></dt><dd>Service level objective / agreement, which define expected performance and availability.</dd>
+  <dt>Head-of-line blocking <span class="pg">p. 14</span></dt><dd>A few slow requests hold up faster ones queued behind them.</dd>
+  <dt>Scaling up / scaling out <span class="pg">p. 15</span></dt><dd>Vertical (a bigger machine) / horizontal (more machines, shared-nothing).</dd>
+  <dt>Shared-nothing architecture <span class="pg">p. 15</span></dt><dd>Load distributed across multiple machines.</dd>
+  <dt>Elastic <span class="pg">p. 15</span></dt><dd>Adds resources automatically when load rises, as opposed to manual scaling.</dd>
+  <dt>Operability / simplicity / evolvability <span class="pg">p. 17</span></dt><dd>The three maintainability principles: easy to run, easy to understand, easy to change.</dd>
+  <dt>Big ball of mud <span class="pg">p. 18</span></dt><dd>A software project mired in complexity.</dd>
+  <dt>Accidental complexity <span class="pg">p. 19</span></dt><dd>Complexity that comes from the implementation, not from the problem as users see it.</dd>
+  <dt>Abstraction <span class="pg">p. 19</span></dt><dd>A clean façade that hides implementation detail and can be reused, e.g. SQL.</dd>
+  <dt>Functional / non-functional requirements <span class="pg">p. 20</span></dt><dd>What the app does, versus general properties such as reliability and scalability.</dd>
+</dl>
+
+<!-- ============================================================ -->
+<h2 id="s10">10. Self-check</h2>
+<details><summary>What is the difference between a fault and a failure, and which one do we design to prevent?</summary>A fault is a component deviating from its spec. A failure is the whole system no longer serving the user. Faults can't be driven to zero, so we design fault tolerance to keep faults from becoming failures. <span class="pg">p. 5</span></details>
+<details><summary>Why would anyone deliberately kill processes in production?</summary>Many critical bugs come from poor error handling. Injecting faults (Netflix Chaos Monkey) keeps the fault-tolerance machinery exercised and tested. <span class="pg">p. 5</span></details>
+<details><summary>Why are software faults usually worse than hardware faults?</summary>Hardware faults are mostly random and independent. Software faults are systematic and correlated across nodes (e.g. the 2012 leap-second bug), so many nodes fail together. <span class="pg">p. 6</span></details>
+<details><summary>Name four ways to make a system reliable despite human error.</summary>Any four of: interfaces that minimize opportunities for error, sandbox environments, thorough testing, quick recovery (rollback, gradual rollout, recompute tools), detailed monitoring and telemetry, and good management and training. <span class="pg">pp. 7–8</span></details>
+<details><summary>Why did fan-out on write beat merge on read for Twitter, and why did it then need a hybrid?</summary>Timeline reads (300k/s) far outnumber posts (4.6k/s), so precomputing at write time is cheaper. But users with 30M+ followers make fan-out very expensive, so their tweets are merged at read time instead. <span class="pg">pp. 10–11</span></details>
+<details><summary>What is Twitter's key load parameter?</summary>The distribution of followers per user, perhaps weighted by how often they tweet, because it determines the fan-out load. <span class="pg">p. 11</span></details>
+<details><summary>Why report the median and p99 rather than the mean?</summary>The mean doesn't tell you how many users actually experienced a given delay. The median shows the typical wait, and high percentiles show how bad the outliers are, which often hit the most valuable users. <span class="pg">pp. 12–13</span></details>
+<details><summary>Why should response times be measured on the client side?</summary>Head-of-line blocking: a request that is fast on the server may wait in a queue behind slow requests, and only the client sees that wait. <span class="pg">pp. 13–14</span></details>
+<details><summary>What goes wrong if your load-test client waits for each response before sending the next request?</summary>The queues stay artificially shorter than in reality, which skews the measurements. <span class="pg">p. 14</span></details>
+<details><summary>An end-user request calls 10 backends in parallel. Why is its p99 worse than any single backend's p99?</summary>It must wait for the slowest call, and with more calls the chance that at least one is slow grows (tail latency amplification). <span class="pg">p. 14</span></details>
+<details><summary>How do you correctly combine percentile data from several machines?</summary>Add the histograms. Averaging percentiles is meaningless. <span class="pg">p. 14</span></details>
+<details><summary>Why has the common advice been to scale a database up, not out?</summary>Distributing a stateful data system adds a lot of complexity, unlike stateless services. So you stayed on one node until cost or high-availability needs forced distribution. That may change as tools improve. <span class="pg">p. 16</span></details>
+<details><summary>What is accidental complexity, and what is the best tool against it?</summary>Complexity that comes from the implementation rather than the problem as users see it. Good abstractions (like SQL or high-level languages) are the best tool. <span class="pg">p. 19</span></details>
+<details><summary>List three things a data system can do to make operations easier.</summary>Any three of: good monitoring, support for automation and standard tools, no dependence on individual machines, good docs and an operational model, overridable defaults, self-healing with manual control, and predictable behaviour. <span class="pg">p. 18</span></details>
+
+<!-- ============================================================ -->
+<h2 id="quiz">Quiz</h2>
+<p class="note">52 questions covering every section. Choose Quick (10 random) or Full. Pick an answer to see the explanation and page.</p>
+<div class="quiz" data-src="quiz-data" data-id="ch01"></div>
+<script type="application/json" id="quiz-data">[
+  {"section": "Data-intensive applications", "q": "A team says its app is “data-intensive, not compute-intensive”. Which description fits that claim best?", "options": ["Its main bottleneck is raw CPU power for heavy calculations", "Its harder problems are the amount of data, how complex the data is, and how fast it changes", "It stores all of its data in a single relational database", "It needs GPUs to process its workload"], "answer": 1, "explain": "In data-intensive apps CPU is rarely the limit. Data volume, complexity and rate of change are the bigger problems.", "page": "p. 1"},
+  {"section": "Data-intensive applications", "q": "An online shop must let users find products by keyword and price range, and must also crunch all of the previous day's orders every night. Which two standard building blocks match these needs?", "options": ["A cache and stream processing", "A message queue and a cache", "A database and stream processing", "A search index and batch processing"], "answer": 3, "explain": "Search indexes handle keyword search and filtering. Batch processing periodically crunches large amounts of accumulated data.", "page": "p. 1"},
+  {"section": "Data-intensive applications", "q": "Few engineers would write a storage engine from scratch, yet building a data-intensive app is still hard. Why?", "options": ["There are many tools with different characteristics, so you must choose the right ones and sometimes combine several when one can't do the job", "Existing databases are too unreliable for production use", "Databases can't be used together with caches or search indexes", "Every application needs a custom database"], "answer": 0, "explain": "Databases are a good abstraction, but different apps have different needs, so picking and combining tools remains a real design task.", "page": "p. 2"},
+  {"section": "Thinking about data systems", "q": "Why does the book group databases, caches and message queues under one term, “data systems”?", "options": ["Because they all use the same storage engine internally", "Because they have the same access patterns and performance characteristics", "Because category boundaries are blurring (e.g. Redis as a queue, Kafka with DB-like durability) and apps stitch several tools together into one composite system", "Because modern apps should replace them all with a single general-purpose database"], "answer": 2, "explain": "Tools no longer fit neat categories, and demanding apps combine several tools behind one API, making the developer a data-system designer.", "page": "pp. 2–3"},
+  {"section": "Thinking about data systems", "q": "An app uses memcached as an application-managed cache and Elasticsearch as a separate search server next to its main database. In the typical setup the chapter describes, who keeps the cache and index in sync with the database?", "options": ["The database replicates to them automatically", "Memcached and Elasticsearch poll the database for changes", "The application code", "The clients of the service"], "answer": 2, "explain": "With an app-managed cache or separate search server, the application code is normally responsible for keeping them consistent with the main database.", "page": "pp. 2–3"},
+  {"section": "Thinking about data systems", "q": "You hide a cache, a primary database and a search index behind one service API. Which statement best reflects the chapter?", "options": ["The clients now have to know which component holds which data", "You have built a new special-purpose data system from general-purpose parts, and you are now a data-system designer as well as an app developer", "Combining components removes the need for any guarantees about consistency", "Only database vendors need to think about data-system design"], "answer": 1, "explain": "The API hides the parts, and the composite may offer guarantees such as correct cache invalidation on writes, which makes you its designer.", "page": "p. 3"},
+  {"section": "Thinking about data systems", "q": "By the book's definition of scalability, which kind of growth should a system have reasonable ways of handling?", "options": ["Only growth in requests per second", "Only growth in stored data volume", "Only growth in the number of engineers", "Growth in data volume, traffic volume or complexity"], "answer": 3, "explain": "The book defines scalability as having reasonable ways to deal with growth in data volume, traffic volume or complexity.", "page": "p. 4"},
+  {"section": "Reliability", "q": "A disk dies in one node of a replicated cluster, and users notice nothing. Which description is accurate?", "options": ["A failure occurred, but no fault", "A fault occurred, but fault tolerance kept it from becoming a failure", "Neither a fault nor a failure occurred, because the data was replicated", "Both a fault and a failure occurred, because a component stopped working"], "answer": 1, "explain": "A fault is one component deviating from its spec. A failure is the system as a whole no longer serving the user. Fault tolerance prevents the first from causing the second.", "page": "p. 5"},
+  {"section": "Reliability", "q": "Why do systematic software errors tend to cause more system failures than hardware faults?", "options": ["They are correlated across nodes, so many nodes can fail at the same time (e.g. the 2012 leap-second kernel bug)", "They happen more frequently than disk failures on large clusters", "They cannot be detected by monitoring", "Hardware redundancy such as RAID makes hardware faults impossible"], "answer": 0, "explain": "Hardware faults are mostly random and independent. A software bug triggered by the same input or circumstance hits every instance at once.", "page": "p. 6"},
+  {"section": "Reliability", "q": "A team gives operators a full-featured non-production environment with real data where they can experiment safely. Which human-error strategy is this?", "options": ["Minimizing opportunities for error through restrictive interfaces", "Allowing quick recovery through rollbacks", "Detailed monitoring and telemetry", "Decoupling the places where people make mistakes from the places where mistakes cause failures"], "answer": 3, "explain": "Sandbox environments separate where mistakes are made from where they could affect real users.", "page": "p. 7"},
+  {"section": "Reliability", "q": "Why would a team deliberately kill random processes in production, as Netflix's Chaos Monkey does?", "options": ["Many critical bugs come from poor error handling, so constantly triggering faults keeps the fault-tolerance machinery exercised and tested", "It lowers the total number of faults over time", "It frees up hardware resources for other services", "It is needed to apply OS security patches"], "answer": 0, "explain": "Deliberately raising the fault rate builds confidence that real faults will be handled correctly when they happen.", "page": "p. 5"},
+  {"section": "Reliability", "q": "In which case does the chapter say preventing a fault is better than tolerating it?", "options": ["Disk crashes in a large cluster", "A slow downstream service", "An attacker gaining access to sensitive data, which cannot be undone", "A machine being rebooted for a kernel patch"], "answer": 2, "explain": "Prevention beats cure when no cure exists. Security breaches are the example given.", "page": "p. 5"},
+  {"section": "Reliability", "q": "Hardware redundancy (RAID, dual power supplies) used to be enough for most apps. Why are systems moving toward software fault tolerance that survives the loss of whole machines?", "options": ["RAID was found to increase disk failure rates", "Software fault tolerance is cheaper than any hardware", "Hardware faults are now perfectly correlated", "Apps use more machines, cloud VMs can disappear without warning, and tolerating machine loss allows rolling patches without downtime"], "answer": 3, "explain": "More machines means more faults. Cloud platforms favour elasticity over single-machine reliability. As an operational bonus, nodes can be patched one at a time.", "page": "p. 6"},
+  {"section": "Reliability", "q": "A message-queue service continuously checks at runtime that the number of messages in equals the number out, and raises an alert if not. What is this mainly guarding against?", "options": ["Disk failures", "Systematic software faults, by having the system check its own guarantees while it runs", "Human configuration errors in the sandbox", "Network packet loss between client and server"], "answer": 1, "explain": "There's no quick fix for systematic software faults. One of the small helps is self-checking of guarantees with alerts on discrepancies.", "page": "p. 7"},
+  {"section": "Reliability", "q": "A startup building a prototype for an unproven market decides to skimp on reliability. What is the chapter's stance?", "options": ["Never acceptable, because reliability is non-negotiable", "Acceptable to cut development cost, as long as you are very conscious that you are cutting corners", "Acceptable only for nuclear or air-traffic software", "Irrelevant, because prototypes don't have users"], "answer": 1, "explain": "Sacrificing reliability to cut development or operational cost can be legitimate, but it should be a deliberate, conscious choice.", "page": "p. 8"},
+  {"section": "Reliability", "q": "A team rolls new code out to a small subset of users first and can quickly roll back configuration changes. Which reliability approach do these practices serve?", "options": ["Allowing quick and easy recovery from human errors, to minimize impact", "Minimizing opportunities for error through API design", "Testing at all levels", "Hardware redundancy"], "answer": 0, "explain": "Fast rollback, gradual rollout and tools to recompute data all limit the impact when a human error does happen.", "page": "p. 8"},
+  {"section": "Reliability", "q": "An admin console blocks so many actions that operators start editing the database directly with ad-hoc scripts. Which pitfall does this show?", "options": ["Insufficient hardware redundancy", "Cascading failure", "Lack of telemetry", "Interfaces so restrictive that people work around them, which negates their benefit"], "answer": 3, "explain": "Good interfaces should make the right thing easy, but if they're too restrictive people bypass them, which makes this a tricky balance.", "page": "p. 7"},
+  {"section": "Scalability: describing load", "q": "Why did Twitter move from merging tweets at read time (approach 1) to fanning tweets out to timeline caches at write time (approach 2)?", "options": ["Posting tweets at 12k/s peak was too much for a relational database", "Timeline reads happen almost two orders of magnitude more often than posts, so it is better to do more work at write time", "Approach 2 needs fewer writes in total than approach 1", "Celebrities' tweets could not be stored in a global tweets table"], "answer": 1, "explain": "With 300k timeline reads/s versus 4.6k posts/s on average, precomputing timelines at write time moves the work to the rarer operation.", "page": "p. 10"},
+  {"section": "Scalability: describing load", "q": "For Twitter's fan-out-on-write design, which is the most important load parameter for discussing scalability?", "options": ["The average number of tweets stored per day", "The peak rate of tweet posting (12k/s)", "The distribution of followers per user, possibly weighted by how often they tweet", "The number of rows in the follows table"], "answer": 2, "explain": "The follower distribution sets the fan-out load. Some users have over 30 million followers, so one tweet can mean 30M+ writes.", "page": "p. 11"},
+  {"section": "Scalability: describing load", "q": "A colleague says “our system is scalable”. According to the chapter, what is wrong with that statement?", "options": ["Nothing, because scalability is a yes/no property", "Scalability only applies to stateless services", "It is meaningless without saying which kind of growth you mean and what your options are for coping with it", "Only throughput can be scalable, not response time"], "answer": 2, "explain": "Scalability isn't a one-dimensional label. It means asking how you would cope if the system grows in a particular way.", "page": "pp. 8–9"},
+  {"section": "Scalability: describing load", "q": "How should you choose load parameters for your own system?", "options": ["Pick whatever best describes your architecture's load (requests/sec, read/write ratio, active users, cache hit rate…), looking at averages or extreme cases depending on what dominates", "Always use requests per second", "Always use the average case, never the extremes", "Use the same parameters Twitter uses"], "answer": 0, "explain": "The best parameters depend on the architecture. Sometimes the average matters, and sometimes a few extreme cases dominate the bottleneck.", "page": "p. 9"},
+  {"section": "Scalability: describing load", "q": "With fan-out on write, Twitter averaged 4.6k tweets/s and each tweet reached about 75 followers. Roughly what write load did that put on the home-timeline caches?", "options": ["4.6k writes/s", "12k writes/s", "300k writes/s", "345k writes/s"], "answer": 3, "explain": "4.6k × 75 ≈ 345k writes per second to timeline caches. This is the extra work approach 2 pays at write time.", "page": "p. 10"},
+  {"section": "Scalability: describing load", "q": "In Twitter's hybrid approach, a user with tens of millions of followers posts a tweet. What happens?", "options": ["The tweet is written to every follower's timeline cache within 5 seconds", "The tweet is not fanned out. It is fetched and merged into followers' timelines when they read them", "The tweet is rejected until the load drops", "The tweet is stored only in the follower's browser"], "answer": 1, "explain": "Users with very many followers are excepted from fan-out, and their tweets are merged in at read time, as in approach 1.", "page": "p. 11"},
+  {"section": "Scalability: describing performance", "q": "A service reports a 95th percentile response time of 1.5 seconds. What does that mean?", "options": ["The average response time is 1.5 s for 95% of users", "95% of requests take 1.5 s or more", "The service is up 95% of the time with responses under 1.5 s", "95 out of 100 requests take less than 1.5 s, and 5 take 1.5 s or more"], "answer": 3, "explain": "A percentile is a threshold: p95 = 1.5 s means 95% of requests are faster than 1.5 s.", "page": "p. 13"},
+  {"section": "Scalability: describing performance", "q": "You want a single p99 response-time figure for a service running on 20 machines, each of which reports its own p99. What is correct?", "options": ["Average the 20 p99 values", "Add the response-time histograms from the machines and compute p99 from the combined data", "Take the median of the 20 p99 values", "Take the maximum of the 20 p99 values, which equals the true p99"], "answer": 1, "explain": "Averaging percentiles is mathematically meaningless. The right way to aggregate response-time data is to add the histograms.", "page": "p. 14"},
+  {"section": "Scalability: describing performance", "q": "Each backend service is slow on only a small fraction of calls, yet a large share of end-user page loads are slow. What is the most likely explanation?", "options": ["The backends are measured on the server side, which overstates their latency", "The mean response time is higher than the median", "Each end-user request makes several backend calls and must wait for the slowest, so the chance of hitting at least one slow call grows", "The load generator sends requests too quickly"], "answer": 2, "explain": "Even with calls in parallel, one slow backend call makes the whole end-user request slow, and more calls per request means a higher chance of a slow one.", "page": "p. 14"},
+  {"section": "Scalability: describing performance", "q": "A client measures 300 ms for a request that the server spent only 40 ms actually processing. How does the chapter explain the gap?", "options": ["Response time includes network and queueing delays on top of the service time. Latency is the part spent waiting to be handled", "Latency and response time are synonyms, so the measurement is wrong", "The 260 ms is the service time", "The server clock is skewed"], "answer": 0, "explain": "Response time is what the client sees: service time plus network and queueing delays. Latency is the time a request is latent, waiting for service.", "page": "p. 12"},
+  {"section": "Scalability: describing performance", "q": "Amazon specifies internal response-time requirements at p999 but decided not to optimize p9999. Why?", "options": ["p999 is easier to compute than the median", "p9999 requests come from bots, not customers", "The slowest requests often belong to the most valuable customers, while very high percentiles are dominated by random events and too costly to improve", "Amazon's SLAs forbid measuring p9999"], "answer": 2, "explain": "Customers with the most purchases often see the slowest requests, but the slowest 1 in 10,000 was judged too expensive for diminishing benefit.", "page": "p. 13"},
+  {"section": "Scalability: describing performance", "q": "Server-side metrics show fast processing times, but users report slow responses. The server can only work on a few requests in parallel. What is likely happening, and what does the chapter recommend?", "options": ["Garbage collection only, so tune the GC", "Head-of-line blocking: fast requests wait behind slow ones in the queue, so measure response times on the client side", "Clock skew between client and server, so use NTP", "The mean is lower than the median, so report the mean"], "answer": 1, "explain": "Queueing delays dominate high percentiles. Only the client sees the time spent waiting behind earlier slow requests.", "page": "pp. 13–14"},
+  {"section": "Scalability: describing performance", "q": "A load-testing tool sends each request only after the previous response arrives. Why does the chapter warn against this?", "options": ["It keeps queues artificially shorter than in reality, which skews the measured response times", "It produces too much load and crashes the server", "It makes the mean equal to the median", "It prevents the histograms from being added"], "answer": 0, "explain": "The load generator should keep sending requests regardless of response time. Otherwise the test understates queueing.", "page": "p. 14"},
+  {"section": "Scalability: describing performance", "q": "You are evaluating a nightly Hadoop job. Which performance measure is usually most relevant?", "options": ["The p999 response time of individual records", "Client-side head-of-line blocking", "Median time from client request to response", "Throughput: records processed per second, or total job time for a dataset of a given size"], "answer": 3, "explain": "Batch systems care about throughput. Online systems care more about response time.", "page": "p. 11"},
+  {"section": "Scalability: describing performance", "q": "An SLA says the service counts as up if median response time is under 200 ms and p99 is under 1 s. In some period the median is 150 ms and p99 is 1.4 s. By this SLA, what is the service's status?", "options": ["Up, because the median is under 200 ms", "Up, because the mean is probably under 1 s", "Considered down, because p99 exceeds 1 s", "It depends only on the 99.9% availability target"], "answer": 2, "explain": "Both conditions must hold. With p99 over 1 s, the service might as well be down for this SLA.", "page": "p. 13"},
+  {"section": "Approaches for coping with load", "q": "System A handles 100,000 requests/sec of 1 kB each. System B handles 3 requests/min of 2 GB each. Which statement reflects the chapter?", "options": ["Their architectures will likely look very different despite similar data throughput, because there is no one-size-fits-all scalable architecture", "Because data throughput is the same, the same architecture will serve both", "Both should scale out with elastic autoscaling", "Both should keep their database on a single node indefinitely"], "answer": 0, "explain": "Scalable architectures are built around application-specific load parameters. There is no generic “magic scaling sauce”.", "page": "p. 16"},
+  {"section": "Approaches for coping with load", "q": "A team debates “scale up versus scale out” as a strict either/or choice. What does the chapter say good architectures usually do?", "options": ["Always scale out onto as many small VMs as possible", "Use a pragmatic mix. For example, several fairly powerful machines can be simpler and cheaper than many small VMs", "Always scale up, because one machine is always cheaper", "Avoid both by caching everything"], "answer": 1, "explain": "Scaling up is simpler but high-end machines get expensive. Intensive loads often need scale-out. Real systems usually mix the two.", "page": "p. 15"},
+  {"section": "Approaches for coping with load", "q": "A service's load is steady and predictable. Comparing elastic and manually scaled systems, what does the chapter suggest?", "options": ["Elastic scaling is always better because it is automatic", "Elastic scaling is required for any distributed system", "Manual scaling is impossible for databases", "Manual scaling is simpler and may have fewer operational surprises; elasticity mainly pays off when load is highly unpredictable"], "answer": 3, "explain": "Elastic systems help with unpredictable load. Manually scaled systems are simpler with fewer surprises.", "page": "p. 15"},
+  {"section": "Approaches for coping with load", "q": "Why has common wisdom been to keep the database on a single node (scaling up) until forced to distribute it?", "options": ["Taking a stateful data system from one node to many adds a lot of complexity, unlike distributing stateless services", "Databases cannot run on more than one machine", "Distributed databases cannot be highly available", "Scaling up never costs more than scaling out"], "answer": 0, "explain": "Stateless services are fairly easy to distribute. Stateful data systems are not, so you distributed only when cost or availability required it.", "page": "p. 16"},
+  {"section": "Approaches for coping with load", "q": "An early-stage startup with an unproven product is designing for a hypothetical 100× future load. What is the chapter's caution?", "options": ["Scaling work is always worth doing early", "Startups should use magic scaling sauce", "If the assumed load parameters are wrong, scaling effort is wasted or even counter-productive, and fast iteration on features usually matters more", "Startups should always scale up rather than out"], "answer": 2, "explain": "Scalable architectures rest on assumptions about which operations are common. In unproven products, speed of iteration usually matters more.", "page": "p. 16"},
+  {"section": "Approaches for coping with load", "q": "A service's traffic has grown tenfold since launch, and the original architecture is struggling. Is this surprising according to the chapter?", "options": ["Yes, because a well-designed architecture handles any load", "Yes, because only stateful systems need redesign", "No, but it only happens with relational databases", "No. An architecture suited to one level of load is unlikely to cope with ten times as much, so fast-growing services often rethink it at each order of magnitude"], "answer": 3, "explain": "Expect to rethink the architecture on every order-of-magnitude load increase, perhaps more often.", "page": "p. 15"},
+  {"section": "Maintainability", "q": "Which of these is something the chapter lists as a way a data system can make routine operations easy?", "options": ["Hide internal behaviour from administrators so they cannot misconfigure it", "Rely on a single carefully maintained machine", "Always self-heal and never allow manual intervention", "Provide good defaults, while letting administrators override them when needed"], "answer": 3, "explain": "Good operability includes sensible defaults with freedom to override, self-healing with manual control, visibility, and no dependence on individual machines.", "page": "p. 18"},
+  {"section": "Maintainability", "q": "According to Moseley and Marks, as cited in the chapter, when is complexity “accidental”?", "options": ["When it isn't inherent in the problem as users see it and comes only from the implementation", "When it was introduced by mistake through a bug", "When it comes from adding new features users requested", "When it appears in the user interface rather than the backend"], "answer": 0, "explain": "Accidental complexity comes from the implementation rather than the problem itself. Good abstractions are the best tool for removing it, and doing so doesn't require cutting functionality.", "page": "p. 19"},
+  {"section": "Maintainability", "q": "Where does the majority of the cost of software usually lie, according to the chapter?", "options": ["Initial development", "Hardware purchases", "Licensing fees", "Ongoing maintenance: fixing bugs, operations, investigating failures, adapting to new platforms and use cases, repaying technical debt, adding features"], "answer": 3, "explain": "Most cost comes after initial development, which is why the book designs for maintainability.", "page": "p. 16"},
+  {"section": "Maintainability", "q": "A team wants to make its system simpler. Does that require removing features?", "options": ["Yes, simplicity always means fewer features", "No. It can mean removing accidental complexity while keeping the functionality", "Yes, but only user-facing features", "No, simplicity only concerns the user interface"], "answer": 1, "explain": "Making a system simpler doesn't necessarily reduce functionality. It can mean removing complexity that comes only from the implementation.", "page": "p. 19"},
+  {"section": "Maintainability", "q": "Which set of details does the chapter say SQL, as an abstraction, hides from the developer?", "options": ["Network topology and DNS", "CPU registers and syscalls only", "On-disk and in-memory data structures, concurrent requests from other clients, and inconsistencies after crashes", "User interface layout"], "answer": 2, "explain": "SQL hides storage structures, concurrency and crash recovery. (CPU registers and syscalls are hidden by high-level languages.)", "page": "p. 19"},
+  {"section": "Maintainability", "q": "The book asks how you would “refactor” Twitter's timeline architecture from approach 1 to approach 2. Which concept does this illustrate?", "options": ["Evolvability: agility at the level of a whole data system, beyond refactoring a few source files", "Operability: making life easy for operations", "Fault tolerance", "Elastic scaling"], "answer": 0, "explain": "Agile techniques usually work locally. Evolvability is the book's word for ease of change across a larger data system.", "page": "p. 20"},
+  {"section": "Maintainability", "q": "An operations team forecasts disk and CPU needs for next year and adds capacity before it runs out. Which item from the chapter's list of good ops work is this?", "options": ["Preserving organizational knowledge", "Tracking down the causes of failures", "Maintaining security as configuration changes", "Anticipating future problems and solving them before they occur"], "answer": 3, "explain": "Capacity planning is the chapter's example of anticipating problems before they occur.", "page": "pp. 17–18"},
+  {"section": "Maintainability", "q": "A product has a one-button user interface, but internally it has tangled dependencies and special-case hacks. By the book's meaning of simplicity, is it simple?", "options": ["Yes, because the UI is simple", "Yes, as long as it has few features", "No. Simplicity here means making the system easy for engineers to understand, which is not the same as a simple UI", "No, because simple systems have no abstractions"], "answer": 2, "explain": "The book notes that simplicity (removing complexity so engineers can understand the system) differs from simplicity of the user interface.", "page": "pp. 17–19"},
+  {"section": "Summary", "q": "A requirements list includes: (a) users can search their documents, and (b) the system must comply with data-protection regulation. How does the summary classify these?", "options": ["Both are functional", "(a) is functional; (b) is non-functional", "(a) is non-functional; (b) is functional", "Both are non-functional"], "answer": 1, "explain": "Functional requirements are what the app does (store, retrieve, search, process data). Compliance, like reliability and scalability, is a non-functional property.", "page": "p. 20"},
+  {"section": "Summary", "q": "Which pairing of fault source and character matches the chapter summary?", "options": ["Hardware: systematic and correlated", "Humans: rare and easy to rule out", "Software: random and independent", "Software: bugs are typically systematic and hard to deal with"], "answer": 3, "explain": "The summary says hardware faults are typically random and uncorrelated, software bugs systematic and hard to handle, and humans inevitably make mistakes.", "page": "p. 20"},
+  {"section": "Key terminology", "q": "In transaction processing systems, what does “fan-out” describe?", "options": ["The number of replicas of each record", "The number of users following an account", "The number of requests to other services needed to serve one incoming request", "The rate of cache evictions"], "answer": 2, "explain": "Borrowed from electronics, fan-out here means how many downstream requests one incoming request generates.", "page": "p. 9"},
+  {"section": "Key terminology", "q": "What is a “shared-nothing” architecture?", "options": ["Distributing load across multiple machines (scaling out)", "Moving to a single more powerful machine", "A cache that is not shared between users", "A database with no indexes"], "answer": 0, "explain": "Scaling out (horizontal scaling) across multiple machines is also called shared-nothing architecture.", "page": "p. 15"},
+  {"section": "Self-check", "q": "Your dashboard shows average response time steady at 80 ms, yet complaints about slowness from your heaviest users keep rising. Based on the chapter, what should you look at?", "options": ["Throughput in records per second", "High percentiles such as p99 or p999, because the mean hides how many users see slow responses and the slowest are often the most valuable customers", "The mean over a longer time window", "CPU utilization only"], "answer": 1, "explain": "The mean doesn't show how many users experienced a delay. High percentiles reveal the outliers that hurt key customers.", "page": "pp. 12–13"},
+  {"section": "Self-check", "q": "Twitter went from merge-on-read to fan-out-on-write and then to a hybrid. Which pair of chapter ideas does this history illustrate best?", "options": ["Hardware redundancy and RAID", "Telemetry and sandboxes", "Mean versus median response time", "Architecture must follow the real load parameters (the follower distribution), and the data system must be evolvable enough to change approach"], "answer": 3, "explain": "The switch was driven by the read/write ratio and follower skew, and the book uses it as an example of system-level evolvability.", "page": "pp. 10–11, 20"}
+]</script>
+<script src="assets/quiz.js" defer></script>
+
+</main>
+</body>
+</html>
