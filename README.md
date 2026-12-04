@@ -13,6 +13,9 @@ Live site: https://ekas-7.github.io/ddia-notes/
 - [03 — Storage and Retrieval](chapter-03-storage-retrieval.html)
 - [04 — Encoding and Evolution](chapter-04-encoding-evolution.html)
 - [05 — Replication](chapter-05-replication.html)
+- [06 — Partitioning](chapter-06-partitioning.html)
+- [07 — Transactions](chapter-07-transactions.html)
+- [08 — The Trouble with Distributed Systems](chapter-08-distributed-trouble.html)
 - [Quizzes](quizzes.html): 40+ questions per chapter, plus a mixed review
 
 ## Quizzes

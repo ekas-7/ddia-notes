@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DDIA Ch6 Partitioning</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1d1d1f; --muted:#6b6b70; --line:#d9d6cf; --card:#fff;
+          --blue:#2f6fde; --blue-soft:#e8f0fd; --orange:#e2711d; --orange-soft:#fdf0e6; --green:#1f9d6b; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+          --bg:#17171a; --fg:#ececef; --muted:#a0a0a8; --line:#3a3a40; --card:#202024;
+          --blue:#6b9cf5; --blue-soft:#1f2a40; --orange:#f39a55; --orange-soft:#3a2a1d; --green:#3fc48f; } }
+  :root[data-theme="dark"] { --bg:#17171a; --fg:#ececef; --muted:#a0a0a8; --line:#3a3a40; --card:#202024;
+          --blue:#6b9cf5; --blue-soft:#1f2a40; --orange:#f39a55; --orange-soft:#3a2a1d; --green:#3fc48f; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:17px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:860px; margin:0 auto; padding:40px 16px 80px; }
+  header .src { color:var(--muted); font-size:15px; }
+  h1 { font-size:30px; line-height:1.25; margin:0 0 6px; }
+  h2 { font-size:22px; margin:44px 0 10px; padding-top:12px; border-top:1px solid var(--line); }
+  h3 { font-size:18px; margin:26px 0 6px; }
+  .tldr { background:var(--blue-soft); border-radius:10px; padding:14px 18px; margin:20px 0; }
+  .tldr ul { margin:6px 0 0; }
+  nav.toc { font-size:15px; color:var(--muted); margin:10px 0 0; }
+  nav.toc a { color:var(--blue); text-decoration:none; }
+  ul, ol { padding-left:20px; } li { margin:6px 0; }
+  a { color:var(--blue); }
+  .pg { color:var(--blue); font-size:14px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .trap { background:var(--orange-soft); border-left:4px solid var(--orange); padding:10px 14px; border-radius:6px; margin:12px 0; }
+  .note { color:var(--muted); font-size:15px; }
+  .flow { font-family:ui-monospace,Menlo,monospace; font-size:15px; }
+  code { font-family:ui-monospace,Menlo,monospace; font-size:15px; }
+  .tbl { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:15px; margin:12px 0; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  tr.hl td { background:var(--blue-soft); }
+  dl.terms dt { font-weight:600; } dl.terms dd { margin:0 0 8px; color:var(--muted); }
+  figure { margin:22px 0; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  figure svg { width:100%; height:auto; display:block; }
+  figcaption { color:var(--muted); font-size:14px; margin-top:8px; }
+  details { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px 14px; margin:8px 0; }
+  summary { cursor:pointer; font-weight:600; }
+  /* diagram parts */
+  .box { fill:var(--card); stroke:var(--line); stroke-width:2; }
+  .box.b { stroke:var(--blue); } .box.g { stroke:var(--green); } .box.o { stroke:var(--orange); }
+  .lbl { fill:var(--fg); font:600 15px system-ui,sans-serif; text-anchor:middle; }
+  .sub { fill:var(--muted); font:13px ui-monospace,Menlo,monospace; text-anchor:middle; }
+  .sub.o { fill:var(--orange); } .sub.b { fill:var(--blue); } .sub.g { fill:var(--green); }
+  .ttl { fill:var(--fg); font:700 16px system-ui,sans-serif; text-anchor:middle; letter-spacing:.04em; }
+  .w { stroke:var(--muted); stroke-width:2; fill:none; }
+  .w.b { stroke:var(--blue); } .w.o { stroke:var(--orange); } .w.g { stroke:var(--green); }
+  .life { stroke:var(--line); stroke-width:2; stroke-dasharray:4 5; fill:none; }
+  .life.o { stroke:var(--orange); stroke-dasharray:none; stroke-width:4; opacity:.6; }
+  .pulse { fill:var(--blue); filter:drop-shadow(0 0 6px var(--blue)); }
+  @media (prefers-reduced-motion: reduce) { .pulse { display:none; } }
+</style>
+<link rel="stylesheet" href="assets/quiz.css">
+</head>
+<body>
+<main>
+<header>
+  <div class="note"><a href="./">← All chapters</a></div>
+  <h1>Chapter 6 — Partitioning</h1>
+  <div class="src">Notes on <em>Designing Data-Intensive Applications</em>, Martin Kleppmann (O’Reilly, 2017) · Chapter 6, pp. 191–209. Page refs are the printed page numbers in your PDF.</div>
+  <nav class="toc">
+    <a href="#s1">1 Why partition</a> · <a href="#s2">2 Partitioning &amp; replication</a> · <a href="#s3">3 Key-value data</a> ·
+    <a href="#s4">4 Secondary indexes</a> · <a href="#s5">5 Rebalancing</a> · <a href="#s6">6 Request routing</a> ·
+    <a href="#s7">7 Parallel queries</a> · <a href="#s8">8 Summary</a> · <a href="#s9">9 Terms</a> · <a href="#s10">10 Self-check</a> · <a href="#quiz">Quiz</a>
+  </nav>
+</header>
+
+<div class="tldr"><strong>TL;DR</strong>
+  <ul>
+    <li>Partitioning splits a big dataset so each record lives in exactly one partition. The goal is to spread data <em>and</em> query load evenly and avoid hot spots. <span class="pg">pp. 191, 208</span></li>
+    <li>Two main schemes: <strong>key range</strong> (sorted, fast range scans, risk of hot spots) and <strong>hash of key</strong> (even spread, no efficient range queries). A compound key can mix both. <span class="pg">p. 208</span></li>
+    <li>Secondary indexes are partitioned either <strong>by document</strong> (local: cheap writes, scatter/gather reads) or <strong>by term</strong> (global: one-partition reads, multi-partition writes). <span class="pg">pp. 208–209</span></li>
+    <li>Rebalance by moving whole partitions, never with <em>hash mod N</em>. Use a fixed number of partitions (common with hashing) or dynamic splitting (common with key ranges). Route requests via any node, a routing tier, or a partition-aware client, often with ZooKeeper. <span class="pg">pp. 201–207</span></li>
+  </ul>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s1">1. Why partition</h2>
+<ul>
+  <li><strong>Beyond replication:</strong> copies of the same data don't help when the dataset or the query throughput is too big for one node. You must split the data into partitions. <span class="pg">p. 191</span></li>
+  <li><strong>Not network partitions:</strong> this chapter's partitioning is deliberate splitting of a database. It is unrelated to netsplits, which are network faults (Ch. 8). <span class="pg">p. 191</span></li>
+  <li><strong>Many names, one idea:</strong> <em>shard</em> (MongoDB, Elasticsearch, SolrCloud), <em>region</em> (HBase), <em>tablet</em> (BigTable), <em>vnode</em> (Cassandra, Riak), <em>vBucket</em> (Couchbase). The book sticks with <em>partition</em>. <span class="pg">p. 191</span></li>
+  <li><strong>One record, one partition:</strong> each record, row or document belongs to exactly one partition. Each partition behaves like a small database, though some operations can touch several at once. <span class="pg">p. 191</span></li>
+  <li><strong>Main reason, scalability:</strong> partitions sit on different nodes of a shared-nothing cluster, so data spreads over many disks and query load over many processors. <span class="pg">p. 192</span></li>
+  <li><strong>Small vs large queries:</strong> single-partition queries scale by adding nodes. Big complex queries can be parallelized across nodes, but that is much harder. <span class="pg">p. 192</span></li>
+  <li><strong>History:</strong> pioneered in the 1980s by Teradata and Tandem NonStop SQL, later rediscovered by NoSQL databases and Hadoop-based warehouses. The fundamentals apply to both transactional and analytic workloads. <span class="pg">p. 192</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s2">2. Partitioning and replication</h2>
+<ul>
+  <li><strong>Usually combined:</strong> copies of each partition live on several nodes for fault tolerance, so a record in one partition may still be stored on several nodes. <span class="pg">p. 192</span></li>
+  <li><strong>Mixed roles per node:</strong> a node can hold several partitions. With leader-follower replication, each partition's leader is on one node and its followers on others, so a node is leader for some partitions and follower for others. <span class="pg">pp. 192–193</span></li>
+  <li><strong>Independent choices:</strong> everything from Ch. 5 applies to each partition, and the partitioning scheme is mostly independent of the replication scheme. The chapter ignores replication from here on. <span class="pg">p. 192</span></li>
+</ul>
+
+<figure>
+  <!-- canvas 800x240. Nodes y60..170 w170: N1 x15 (cx100), N2 x215 (cx300), N3 x415 (cx500), N4 x615 (cx700).
+       lbl y85; subs y110/130/150. write arrow M700 18 V58, label x590 y38.
+       repl P4: M700 170 V200 H500 V172 ; M500 200 H300 V172. label x500 y225. -->
+  <svg viewBox="0 0 800 240" role="img" aria-label="Four nodes, each leader for one partition and follower for others">
+    <defs><marker id="c6a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <rect class="box" x="15" y="60" width="170" height="110" rx="8"/>
+    <text class="lbl" x="100" y="85">Node 1</text>
+    <text class="sub b" x="100" y="110">P1 leader</text><text class="sub" x="100" y="130">P2 follower</text><text class="sub" x="100" y="150">P3 follower</text>
+    <rect class="box" x="215" y="60" width="170" height="110" rx="8"/>
+    <text class="lbl" x="300" y="85">Node 2</text>
+    <text class="sub" x="300" y="110">P2 follower</text><text class="sub b" x="300" y="130">P3 leader</text><text class="sub" x="300" y="150">P4 follower</text>
+    <rect class="box" x="415" y="60" width="170" height="110" rx="8"/>
+    <text class="lbl" x="500" y="85">Node 3</text>
+    <text class="sub" x="500" y="110">P1 follower</text><text class="sub b" x="500" y="130">P2 leader</text><text class="sub" x="500" y="150">P4 follower</text>
+    <rect class="box b" x="615" y="60" width="170" height="110" rx="8"/>
+    <text class="lbl" x="700" y="85">Node 4</text>
+    <text class="sub" x="700" y="110">P1 follower</text><text class="sub" x="700" y="130">P3 follower</text><text class="sub b" x="700" y="150">P4 leader</text>
+
+    <path class="w" d="M700 18 V58" marker-end="url(#c6a1)"/><text class="sub" x="590" y="38">write to P4</text>
+    <path id="p6-repl" class="w b" d="M700 170 V200 H500 V172" marker-end="url(#c6a1)"/>
+    <path class="w b" d="M500 200 H300 V172" marker-end="url(#c6a1)"/>
+    <text class="sub b" x="500" y="225">P4 replication stream</text>
+    <circle class="pulse" r="6"><animateMotion dur="2s" repeatCount="indefinite"><mpath href="#p6-repl"/></animateMotion></circle>
+  </svg>
+  <figcaption>Figure 1: Every node leads one partition and follows others. A write to P4 goes to its leader on Node 4, which streams it to P4's followers on Nodes 2 and 3 (after book Fig. 6-1).</figcaption>
+</figure>
+
+<!-- ============================================================ -->
+<h2 id="s3">3. Partitioning of key-value data</h2>
+<ul>
+  <li><strong>Goal, even spread:</strong> share data and query load fairly. In theory 10 nodes then handle 10× the data and 10× the read/write throughput of one node. <span class="pg">p. 193</span></li>
+  <li><strong>Skew:</strong> unfair partitioning, where some partitions get more data or queries. In the extreme, 9 of 10 nodes idle while one busy node is the bottleneck. <span class="pg">p. 193</span></li>
+  <li><strong>Hot spot:</strong> a partition with disproportionately high load. <span class="pg">p. 193</span></li>
+  <li><strong>Random assignment:</strong> spreads data evenly, but you can't know where an item lives, so every read must query all nodes in parallel. <span class="pg">p. 193</span></li>
+  <li><strong>Assumed model:</strong> simple key-value access by primary key, like looking up an entry by title in an alphabetical paper encyclopedia. <span class="pg">p. 193</span></li>
+</ul>
+
+<h3>Partitioning by key range</h3>
+<ul>
+  <li><strong>Contiguous key ranges:</strong> each partition owns keys from some minimum to some maximum, like encyclopedia volumes. Knowing the boundaries (and the partition-to-node map) lets you go straight to the right node. <span class="pg">p. 194</span></li>
+  <li><strong>Uneven ranges:</strong> data isn't evenly distributed, so boundaries must adapt. In the encyclopedia, volume 1 covers A–B but volume 12 covers T through Z. <span class="pg">p. 194</span></li>
+  <li><strong>Who sets boundaries:</strong> an administrator manually, or the database automatically (see §5). <span class="pg">p. 194</span></li>
+  <li><strong>Used by:</strong> BigTable, HBase, RethinkDB, and MongoDB before 2.4. <span class="pg">p. 194</span></li>
+  <li><strong>Sorted within partitions:</strong> range scans are easy, and the key works as a concatenated index to fetch related records in one query. Example: sensor readings keyed by timestamp, so fetching a whole month is one scan. <span class="pg">p. 194</span></li>
+</ul>
+<div class="trap"><strong>The timestamp-key hot spot:</strong> with timestamp keys, partitions are time ranges (say one per day). Sensors write as data arrives, so <em>every</em> write lands in today's partition while the others sit idle. Fix: lead the key with something else, for example the sensor name, then time. Writes spread out, but a time-range query across many sensors now needs one range query per sensor. <span class="pg">pp. 194–195</span></div>
+
+<h3>Partitioning by hash of key</h3>
+<ul>
+  <li><strong>Hash to spread skewed keys:</strong> a good hash turns skewed input into a uniform output. A 32-bit hash maps any string to a seemingly random number between 0 and 2<sup>32</sup> − 1, even for near-identical strings. <span class="pg">p. 195</span></li>
+  <li><strong>No crypto needed:</strong> Cassandra and MongoDB use MD5; Voldemort uses Fowler–Noll–Vo. <span class="pg">p. 195</span></li>
+  <li><strong>Ranges of hashes:</strong> each partition owns a range of hash values, and a key goes wherever its hash falls. Boundaries can be evenly spaced or pseudo-random. <span class="pg">pp. 195–196</span></li>
+  <li><strong>Cost, range queries:</strong> adjacent keys scatter across all partitions. MongoDB in hash-sharding mode sends any range query to every partition. Riak, Couchbase and Voldemort don't support range queries on the primary key. <span class="pg">p. 196</span></li>
+  <li><strong>Cassandra's compromise:</strong> a compound primary key in which only the <em>first</em> column is hashed to pick the partition. The remaining columns form a concatenated index that sorts data in the SSTables. <span class="pg">p. 196</span></li>
+  <li><strong>What that allows:</strong> no range search on the first column, but fix the first column and you get an efficient range scan on the rest. Example: key <code>(user_id, update_timestamp)</code> returns one user's updates for a time interval, sorted, from one partition. <span class="pg">p. 196</span></li>
+</ul>
+
+<figure>
+  <!-- canvas 800x310. KEY RANGE: ttl y24. boxes y40..95 w175 at x20,215,410,605 (cx 107,302,497,692). lbl y63, sub y83.
+       hot write arrow M692 135 V97, label y150.
+       HASH: ttl y185. note sub y208. boxes y225..295 at same x. lbl y250, subs y270, y287. -->
+  <svg viewBox="0 0 800 310" role="img" aria-label="Key range partitions with a hot partition versus hash partitions">
+    <defs><marker id="c6a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <text class="ttl" x="400" y="24">KEY RANGE (KEY = TIMESTAMP)</text>
+    <rect class="box" x="20" y="40" width="175" height="55" rx="8"/><text class="lbl" x="107" y="63">Day 1</text><text class="sub" x="107" y="83">idle</text>
+    <rect class="box" x="215" y="40" width="175" height="55" rx="8"/><text class="lbl" x="302" y="63">Day 2</text><text class="sub" x="302" y="83">idle</text>
+    <rect class="box" x="410" y="40" width="175" height="55" rx="8"/><text class="lbl" x="497" y="63">Day 3</text><text class="sub" x="497" y="83">idle</text>
+    <rect class="box o" x="605" y="40" width="175" height="55" rx="8"/><text class="lbl" x="692" y="63">Today</text><text class="sub o" x="692" y="83">hot spot</text>
+    <path class="w o" d="M692 135 V97" marker-end="url(#c6a2)"/><text class="sub o" x="692" y="152">all sensor writes</text>
+
+    <text class="ttl" x="400" y="185">HASH OF KEY (FIRST 2 BYTES OF MD5)</text>
+    <text class="sub" x="400" y="208">consecutive timestamps 17:08:10, :11, :12 … hash to scattered values</text>
+    <rect class="box b" x="20" y="225" width="175" height="70" rx="8"/><text class="lbl" x="107" y="250">0–16,383</text>
+    <text class="sub" x="107" y="270">p0, p1</text><text class="sub b" x="107" y="287">:10 → 7,372</text>
+    <rect class="box b" x="215" y="225" width="175" height="70" rx="8"/><text class="lbl" x="302" y="250">16,384–32,767</text>
+    <text class="sub" x="302" y="270">p2, p3</text><text class="sub b" x="302" y="287">:11 → 18,805</text>
+    <rect class="box b" x="410" y="225" width="175" height="70" rx="8"/><text class="lbl" x="497" y="250">32,768–49,151</text>
+    <text class="sub" x="497" y="270">p4, p5</text>
+    <rect class="box b" x="605" y="225" width="175" height="70" rx="8"/><text class="lbl" x="692" y="250">49,152–65,535</text>
+    <text class="sub" x="692" y="270">p6, p7</text><text class="sub b" x="692" y="287">:12 → 50,537</text>
+  </svg>
+  <figcaption>Figure 2: With timestamp keys, today's range takes every write. Hashing the same timestamps spreads them over the whole 0–65,535 hash space (8 partitions, shown here in pairs), but neighbouring keys no longer sit together (after book Figs. 6-2 and 6-3).</figcaption>
+</figure>
+
+<div class="trap"><strong>The "consistent hashing" name trap:</strong> pseudo-random hash boundaries are sometimes called consistent hashing. The original (Karger et al.) is a technique for spreading load over internet-wide caches such as CDNs, using random boundaries so no central control or consensus is needed. "Consistent" here has nothing to do with replica or ACID consistency. It works poorly for databases and is rarely used, and database docs that mention it are often inaccurate. Just say <em>hash partitioning</em>. <span class="pg">p. 196</span></div>
+
+<div class="tbl"><table>
+  <tr><th>Scheme</th><th>Range queries</th><th>Load spread</th><th>Examples</th></tr>
+  <tr><td>Key range <span class="pg">p. 194</span></td><td>Efficient: keys are sorted</td><td>Hot spots when access clusters on nearby keys</td><td>BigTable, HBase, RethinkDB, MongoDB &lt; 2.4</td></tr>
+  <tr class="hl"><td>Hash of key ★ <span class="pg">pp. 195–196</span></td><td>Lost: must hit all partitions, or unsupported</td><td>Even (except a single very hot key)</td><td>Cassandra/MongoDB (MD5), Voldemort (FNV); Riak, Couchbase</td></tr>
+  <tr><td>Compound key (hybrid) <span class="pg">p. 196</span></td><td>Within one value of the hashed first column</td><td>Even across first-column values</td><td>Cassandra</td></tr>
+</table></div>
+<p class="note">Note: ★ marks the scheme the book says many distributed datastores pick to avoid skew. Choose key range when range queries matter. <span class="pg">pp. 195, 204</span></p>
+
+<h3>Skewed workloads and relieving hot spots</h3>
+<ul>
+  <li><strong>Hashing has limits:</strong> if every read and write targets the same key, they all still hit one partition. Identical IDs hash identically. <span class="pg">pp. 196–197</span></li>
+  <li><strong>Celebrity example:</strong> a social-media user with millions of followers does something, and a storm of writes hits one key (their user ID, or the ID of the action being commented on). <span class="pg">p. 197</span></li>
+  <li><strong>Application's job today:</strong> most systems can't compensate automatically, so the application must reduce the skew. <span class="pg">p. 197</span></li>
+  <li><strong>Key splitting:</strong> add a random number to the start or end of a known hot key. A two-digit decimal splits its writes across 100 keys, which can live on different partitions. <span class="pg">p. 197</span></li>
+</ul>
+<div class="trap"><strong>The split-key read tax:</strong> after splitting, every read must fetch all 100 keys and combine them. Only split the few hot keys (it's pure overhead for low-traffic keys), which means you also need bookkeeping to track which keys are split. Maybe future systems will detect skew automatically; for now, weigh the trade-off yourself. <span class="pg">p. 197</span></div>
+
+<!-- ============================================================ -->
+<h2 id="s4">4. Partitioning and secondary indexes</h2>
+<ul>
+  <li><strong>Primary key is easy:</strong> if records are only accessed by primary key, the key determines the partition and routing. <span class="pg">p. 197</span></li>
+  <li><strong>Secondary index:</strong> usually doesn't identify one record. It finds occurrences of a value: actions by user 123, articles containing <em>hogwash</em>, red cars. <span class="pg">p. 197</span></li>
+  <li><strong>Who has them:</strong> core to relational databases and common in document databases. Key-value stores like HBase and Voldemort avoided them for complexity; Riak started adding them. They are the whole point of Solr and Elasticsearch. <span class="pg">pp. 197–198</span></li>
+  <li><strong>The problem:</strong> secondary indexes don't map neatly to partitions. Two approaches: by document and by term. <span class="pg">p. 198</span></li>
+</ul>
+<div class="trap"><strong>The DIY index trap:</strong> on a pure key-value store you might build your own value-to-ID mapping in application code. Race conditions and partially failed writes can easily let it drift out of sync with the data (see multi-object transactions, Ch. 7). <span class="pg">p. 198</span></div>
+
+<h3>Partitioning secondary indexes by document (local index)</h3>
+<ul>
+  <li><strong>Used-car example:</strong> listings are partitioned by document ID (IDs 0–499 in partition 0, 500–999 in partition 1, and so on). Users filter by color and make, so both are indexed. <span class="pg">p. 198</span></li>
+  <li><strong>Automatic indexing:</strong> once declared, the database adds each new red car's ID to the <code>color:red</code> entry in its own partition. <span class="pg">p. 198</span></li>
+  <li><strong>Fully separate partitions:</strong> each one indexes only its own documents. A write (add, remove, update) touches only the partition holding that document ID. Hence the name <em>local index</em>. <span class="pg">p. 199</span></li>
+  <li><strong>Reads need scatter/gather:</strong> red cars can be in any partition, so a query goes to all partitions and the results are combined. <span class="pg">p. 199</span></li>
+  <li><strong>Widely used anyway:</strong> MongoDB, Riak, Cassandra, Elasticsearch, SolrCloud and VoltDB. <span class="pg">p. 199</span></li>
+  <li><strong>Vendor advice:</strong> design partitioning so secondary-index queries hit one partition. Often impossible, especially with several indexes in one query (color <em>and</em> make). <span class="pg">p. 199</span></li>
+</ul>
+<div class="trap"><strong>Scatter/gather tail latency:</strong> even in parallel, a query that must wait for every partition is prone to tail latency amplification, so secondary-index reads get expensive. <span class="pg">p. 199</span></div>
+
+<h3>Partitioning secondary indexes by term (global index)</h3>
+<ul>
+  <li><strong>Global index, still partitioned:</strong> one index covers all data, but it can't sit on one node (bottleneck). It is partitioned too, possibly differently from the primary key. <span class="pg">p. 200</span></li>
+  <li><strong>Example split:</strong> colors starting a–r in index partition 0 and s–z in partition 1; the make index splits between f and h. <code>color:red</code> lists red cars from every data partition. <span class="pg">pp. 199–200</span></li>
+  <li><strong>Why "term":</strong> the term looked up (e.g. <code>color:red</code>) decides the index partition. The word comes from full-text indexes, where terms are the words in a document. <span class="pg">p. 200</span></li>
+  <li><strong>By term or by hash of term:</strong> the term itself supports range scans (e.g. asking price); a hash of it spreads load more evenly. <span class="pg">p. 200</span></li>
+  <li><strong>Advantage:</strong> a read goes only to the partition holding the term, not to all partitions. <span class="pg">p. 200</span></li>
+  <li><strong>Disadvantage:</strong> writes are slower and more complex. One document's terms may live on different partitions and nodes. <span class="pg">p. 200</span></li>
+  <li><strong>Also used by:</strong> Riak search, and Oracle data warehouse (choice of local or global). <span class="pg">p. 200</span></li>
+</ul>
+<div class="trap"><strong>The stale global index:</strong> keeping a term-partitioned index always current needs a distributed transaction across every affected partition, which not all databases support. In practice updates are often asynchronous, so a read right after a write may miss it. DynamoDB says its global secondary indexes normally update within a fraction of a second, but can lag longer during infrastructure faults. <span class="pg">p. 200</span></div>
+
+<figure>
+  <!-- canvas 800x330. ttl y28 at cx200 / cx600.
+       LOCAL: client x120..280 y45..95 (cx200). P0 x20..190 (cx105), P1 x210..380 (cx295), y170..262. lbl y195, subs y220,y245.
+       scatter: M200 95 V140 H105 V168 ; M200 140 H295 V168 (orange). notes y290,y312.
+       GLOBAL: client x520..680 (cx600). P0 x415..595 (cx505), P1 x605..785 (cx695). read: M600 95 V140 H505 V168 (blue). -->
+  <svg viewBox="0 0 800 330" role="img" aria-label="Local index scatter gather versus global index single partition read">
+    <defs><marker id="c6a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <text class="ttl" x="200" y="28">LOCAL (BY DOCUMENT)</text>
+    <text class="ttl" x="600" y="28">GLOBAL (BY TERM)</text>
+
+    <rect class="box" x="120" y="45" width="160" height="50" rx="8"/><text class="lbl" x="200" y="68">red cars?</text><text class="sub" x="200" y="86">client</text>
+    <rect class="box" x="20" y="170" width="170" height="92" rx="8"/><text class="lbl" x="105" y="195">Partition 0</text>
+    <text class="sub" x="105" y="220">docs 191,214,306</text><text class="sub" x="105" y="245">red → 191,306</text>
+    <rect class="box" x="210" y="170" width="170" height="92" rx="8"/><text class="lbl" x="295" y="195">Partition 1</text>
+    <text class="sub" x="295" y="220">docs 515,768,893</text><text class="sub" x="295" y="245">red → 768</text>
+    <path class="w o" d="M200 95 V140 H105 V168" marker-end="url(#c6a3)"/>
+    <path class="w o" d="M200 140 H295 V168" marker-end="url(#c6a3)"/>
+    <text class="sub o" x="200" y="290">read: scatter/gather to all</text>
+    <text class="sub b" x="200" y="312">write: one partition</text>
+
+    <rect class="box" x="520" y="45" width="160" height="50" rx="8"/><text class="lbl" x="600" y="68">red cars?</text><text class="sub" x="600" y="86">client</text>
+    <rect class="box b" x="415" y="170" width="180" height="92" rx="8"/><text class="lbl" x="505" y="195">Index part. 0</text>
+    <text class="sub" x="505" y="220">colors a–r</text><text class="sub b" x="505" y="245">red → 191,306,768</text>
+    <rect class="box" x="605" y="170" width="180" height="92" rx="8"/><text class="lbl" x="695" y="195">Index part. 1</text>
+    <text class="sub" x="695" y="220">colors s–z</text><text class="sub" x="695" y="245">silver → 515,893</text>
+    <path id="p6-read" class="w b" d="M600 95 V140 H505 V168" marker-end="url(#c6a3)"/>
+    <text class="sub b" x="600" y="290">read: one index partition</text>
+    <text class="sub o" x="600" y="312">write: many, often async</text>
+  </svg>
+  <figcaption>Figure 3: The local index forces a red-car query to every partition. The global index keeps all red cars under one term in one index partition, so the read is a single request, but a document write may touch several index partitions (after book Figs. 6-4 and 6-5).</figcaption>
+</figure>
+
+<div class="tbl"><table>
+  <tr><th>Secondary index</th><th>Write</th><th>Read</th><th>Used by</th></tr>
+  <tr class="hl"><td>Document-partitioned (local) <span class="pg">pp. 198–199</span></td><td>Only the document's own partition</td><td>Scatter/gather over all partitions; tail-latency prone</td><td>MongoDB, Riak, Cassandra, Elasticsearch, SolrCloud, VoltDB</td></tr>
+  <tr><td>Term-partitioned (global) <span class="pg">p. 200</span></td><td>Several index partitions; usually async (or a distributed txn)</td><td>One partition per term</td><td>DynamoDB global indexes, Riak search, Oracle DW (optional)</td></tr>
+</table></div>
+<p class="note">Note: the highlighted row is the more widely used approach in the book's list, not a universal winner. A global index trades write cost and staleness for cheaper reads. <span class="pg">pp. 199–200</span></p>
+
+<!-- ============================================================ -->
+<h2 id="s5">5. Rebalancing partitions</h2>
+<ul>
+  <li><strong>Why data must move:</strong> throughput grows (add CPUs), the dataset grows (add disks and RAM), or a machine fails and others take over its work. <span class="pg">p. 201</span></li>
+  <li><strong>Rebalancing:</strong> moving data between nodes in the cluster. <span class="pg">p. 201</span></li>
+  <li><strong>Minimum requirements:</strong> afterwards, load (storage, reads, writes) is fairly shared; during it, reads and writes continue; and no more data moves than necessary, to spare the network. <span class="pg">p. 201</span></li>
+</ul>
+
+<h3>Strategies for rebalancing</h3>
+<div class="trap"><strong>How not to do it, hash mod N:</strong> assigning a key to node <code>hash(key) mod N</code> looks simple, but changing N moves most keys. Example: hash 123456 is on node 6 with 10 nodes, node 3 with 11, and node 0 with 12. That makes rebalancing far too expensive. That's why hash <em>ranges</em> are assigned to partitions instead. <span class="pg">pp. 201–202</span></div>
+
+<h3>Fixed number of partitions</h3>
+<ul>
+  <li><strong>Many more partitions than nodes:</strong> for example 1,000 partitions on 10 nodes, about 100 per node, set up from the start. <span class="pg">p. 202</span></li>
+  <li><strong>Adding a node:</strong> it steals a few partitions from each existing node until things are fair again. Removing a node does the reverse. <span class="pg">p. 202</span></li>
+  <li><strong>What doesn't change:</strong> the number of partitions and the key-to-partition mapping. Only the partition-to-node assignment changes, and only whole partitions move. <span class="pg">p. 202</span></li>
+  <li><strong>During the transfer:</strong> moving lots of data takes time, so the old assignment serves reads and writes until it completes. <span class="pg">p. 202</span></li>
+  <li><strong>Mismatched hardware:</strong> give more powerful nodes more partitions so they take more load. <span class="pg">p. 202</span></li>
+  <li><strong>Used by:</strong> Riak, Cassandra since 1.2, Elasticsearch, Couchbase and Voldemort. <span class="pg">p. 202</span></li>
+</ul>
+<div class="trap"><strong>Picking the partition count:</strong> it's usually fixed at setup, since splitting and merging is operationally harder and many such databases skip it. So the count caps the number of nodes you can ever have: choose it high enough for growth. But each partition has management overhead, so too high is counterproductive. <span class="pg">p. 202</span></div>
+
+<figure>
+  <!-- canvas 800x290. ttl y28 "BEFORE". old nodes y45..105 w175 x20,215,410,605 (cx 107,302,497,692). lbl y70 sub y92.
+       moves: M107 105 V150 ; M302 105 V150 ; M497 105 V150 ; M692 105 V150 ; bus M107 150 H707 V208 (blue).
+       labels y143: p4 x130, p9 x325, p14 x522, p19 x664.
+       ttl y190 "AFTER" at x330. new nodes y210..270 w145 x15,170,325,480,635 (cx 87,242,397,552,707). lbl y235 sub y257. -->
+  <svg viewBox="0 0 800 290" role="img" aria-label="Adding a fifth node steals one partition from each existing node">
+    <defs><marker id="c6a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <text class="ttl" x="400" y="28">BEFORE: 4 NODES, 20 PARTITIONS</text>
+    <rect class="box" x="20" y="45" width="175" height="60" rx="8"/><text class="lbl" x="107" y="70">Node 0</text><text class="sub" x="107" y="92">p0 p4 p8 p12 p16</text>
+    <rect class="box" x="215" y="45" width="175" height="60" rx="8"/><text class="lbl" x="302" y="70">Node 1</text><text class="sub" x="302" y="92">p1 p5 p9 p13 p17</text>
+    <rect class="box" x="410" y="45" width="175" height="60" rx="8"/><text class="lbl" x="497" y="70">Node 2</text><text class="sub" x="497" y="92">p2 p6 p10 p14 p18</text>
+    <rect class="box" x="605" y="45" width="175" height="60" rx="8"/><text class="lbl" x="692" y="70">Node 3</text><text class="sub" x="692" y="92">p3 p7 p11 p15 p19</text>
+
+    <path class="w b" d="M302 105 V150"/><path class="w b" d="M497 105 V150"/><path class="w b" d="M692 105 V150"/>
+    <path id="p6-move" class="w b" d="M107 105 V150 H707 V208" marker-end="url(#c6a4)"/>
+    <text class="sub b" x="130" y="143">p4</text><text class="sub b" x="325" y="143">p9</text>
+    <text class="sub b" x="522" y="143">p14</text><text class="sub b" x="664" y="143">p19</text>
+
+    <text class="ttl" x="330" y="192">AFTER: 5 NODES</text>
+    <rect class="box" x="15" y="210" width="145" height="60" rx="8"/><text class="lbl" x="87" y="235">Node 0</text><text class="sub" x="87" y="257">p0 p8 p12 p16</text>
+    <rect class="box" x="170" y="210" width="145" height="60" rx="8"/><text class="lbl" x="242" y="235">Node 1</text><text class="sub" x="242" y="257">p1 p5 p13 p17</text>
+    <rect class="box" x="325" y="210" width="145" height="60" rx="8"/><text class="lbl" x="397" y="235">Node 2</text><text class="sub" x="397" y="257">p2 p6 p10 p18</text>
+    <rect class="box" x="480" y="210" width="145" height="60" rx="8"/><text class="lbl" x="552" y="235">Node 3</text><text class="sub" x="552" y="257">p3 p7 p11 p15</text>
+    <rect class="box b" x="635" y="210" width="145" height="60" rx="8"/><text class="lbl" x="707" y="235">Node 4 (new)</text><text class="sub b" x="707" y="257">p4 p9 p14 p19</text>
+  </svg>
+  <figcaption>Figure 4: The new node takes one whole partition from each existing node. The other 16 partitions stay where they are, and no key changes partition (after book Fig. 6-6).</figcaption>
+</figure>
+
+<h3>Dynamic partitioning</h3>
+<ul>
+  <li><strong>Fixed boundaries suit hashing:</strong> the hash spreads keys uniformly over the hash space. <span class="pg">p. 203</span></li>
+  <li><strong>Fixed boundaries hurt key ranges:</strong> wrong boundaries could leave all data in one partition and the rest empty, and fixing boundaries by hand is tedious. <span class="pg">p. 203</span></li>
+  <li><strong>Split and merge:</strong> HBase and RethinkDB create partitions dynamically. A partition that grows past a configured size (HBase default: 10 GB) splits into two halves; one that shrinks below a threshold can merge with a neighbour. It resembles what happens at the top of a B-tree. <span class="pg">p. 203</span></li>
+  <li><strong>Balancing after a split:</strong> each node holds multiple partitions, and one half of a split can move to another node. HBase moves partition files via HDFS. <span class="pg">p. 203</span></li>
+  <li><strong>Adapts to volume:</strong> little data means few partitions and low overhead; lots of data means each partition is capped at a configurable maximum. <span class="pg">p. 204</span></li>
+  <li><strong>Works with hashing too:</strong> MongoDB since 2.4 supports key-range and hash partitioning, and splits dynamically in both. <span class="pg">p. 204</span></li>
+</ul>
+<div class="trap"><strong>The empty-database bottleneck:</strong> an empty database starts with one partition because there's nothing to set boundaries by. Until the first split, one node takes every write while the others idle. HBase and MongoDB allow <em>pre-splitting</em> (an initial set of partitions), but for key ranges you must already know the key distribution. <span class="pg">p. 204</span></div>
+
+<h3>Other rebalancing strategies</h3>
+<ul>
+  <li><strong>Cassandra before 1.2:</strong> used Karger-style consistent hashing with pseudo-random boundaries and one big partition per node covering a large contiguous hash range. <span class="pg">p. 204</span></li>
+  <li><strong>Why it was dropped:</strong> poor load distribution, and adding a node meant an existing node splitting its range and handing over half its data. That was expensive and hard to do in the background without hurting queries. It was replaced by fixed partitions. <span class="pg">p. 204</span></li>
+  <li><strong>What's used in practice:</strong> a better hash function can avoid those problems, but the most common models are hashing with a fixed number of partitions, or dynamic key-range partitioning when range queries are needed. <span class="pg">p. 204</span></li>
+</ul>
+
+<div class="tbl"><table>
+  <tr><th>Strategy</th><th>How partitions change</th><th>Fits</th><th>Watch out for</th><th>Used by</th></tr>
+  <tr><td>hash mod N <span class="pg">pp. 201–202</span></td><td>Node count changes the home of most keys</td><td>Nothing (avoid)</td><td>Massive data movement</td><td>—</td></tr>
+  <tr class="hl"><td>Fixed number of partitions ★ <span class="pg">pp. 202–203</span></td><td>Count fixed; whole partitions move between nodes</td><td>Hash partitioning</td><td>Count caps cluster size; too many adds overhead</td><td>Riak, Cassandra ≥ 1.2, Elasticsearch, Couchbase, Voldemort</td></tr>
+  <tr class="hl"><td>Dynamic partitioning ★ <span class="pg">pp. 203–204</span></td><td>Split when too big (HBase 10 GB), merge when small</td><td>Key range (also hash, e.g. MongoDB)</td><td>Starts as one partition; pre-split needs known distribution</td><td>HBase, RethinkDB, MongoDB</td></tr>
+  <tr><td>One big range per node (consistent hashing) <span class="pg">p. 204</span></td><td>Existing node splits its range for a newcomer</td><td>Rarely, in databases</td><td>Poor load spread; costly node additions</td><td>Cassandra &lt; 1.2</td></tr>
+</table></div>
+<p class="note">★ The two models the book calls most widely used. <span class="pg">p. 204</span></p>
+
+<h3>Operations: automatic or manual rebalancing</h3>
+<ul>
+  <li><strong>A spectrum:</strong> fully automatic (the system moves partitions by itself) to fully manual (an administrator configures every assignment). <span class="pg">p. 204</span></li>
+  <li><strong>Middle ground:</strong> Couchbase, Riak and Voldemort generate a suggested assignment automatically, but an administrator must commit it. <span class="pg">pp. 204–205</span></li>
+  <li><strong>Automatic is convenient but unpredictable:</strong> rebalancing re-routes requests and moves lots of data. Done carelessly, it overloads the network or nodes and hurts other systems. <span class="pg">p. 205</span></li>
+  <li><strong>Human in the loop:</strong> slower than full automation, but helps avoid operational surprises. <span class="pg">p. 205</span></li>
+</ul>
+<div class="trap"><strong>The cascading-failure trap:</strong> automatic rebalancing plus automatic failure detection is dangerous. One overloaded node responds slowly, the others decide it's dead and move its load onto themselves, which overloads them and the network in turn. <span class="pg">p. 205</span></div>
+
+<!-- ============================================================ -->
+<h2 id="s6">6. Request routing</h2>
+<ul>
+  <li><strong>The question:</strong> to read or write key "foo", which IP address and port should a client connect to? The answer changes whenever partitions are rebalanced. <span class="pg">p. 205</span></li>
+  <li><strong>Service discovery:</strong> this is one case of a general problem for any networked software, especially highly available software. Many companies built in-house tools and open-sourced them. <span class="pg">p. 205</span></li>
+</ul>
+<ol>
+  <li><strong>Any node:</strong> the client contacts any node (e.g. via a round-robin load balancer). If it owns the partition it answers; otherwise it forwards to the right node. <span class="pg">p. 205</span></li>
+  <li><strong>Routing tier:</strong> all requests go to a partition-aware load balancer that handles no requests itself, only forwards them. <span class="pg">p. 205</span></li>
+  <li><strong>Partition-aware client:</strong> the client knows the partitioning and the assignment, and connects straight to the right node. <span class="pg">p. 206</span></li>
+</ol>
+
+<figure>
+  <!-- canvas 800x310. panels cx 135 / 400 / 665. ttl y22. client y40..80 w110 (cx-55).
+       nodes y220..260 w60 at cx-85, cx, cx+85.
+       P1: M135 80 V120 H50 V218 ; forward M50 262 V280 H220 V262.  label y302.
+       P2: tier x325..475 y100..140 ; M400 80 V98 ; M400 140 V170 H485 V218. label y302.
+       P3: M665 80 V120 H750 V218 (blue, pulse). label y302. -->
+  <svg viewBox="0 0 800 310" role="img" aria-label="Three ways to route a request to the right node">
+    <defs><marker id="c6a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <text class="ttl" x="135" y="22">1 ANY NODE</text>
+    <text class="ttl" x="400" y="22">2 ROUTING TIER</text>
+    <text class="ttl" x="665" y="22">3 SMART CLIENT</text>
+
+    <rect class="box" x="80" y="40" width="110" height="40" rx="8"/><text class="lbl" x="135" y="65">client</text>
+    <rect class="box b" x="20" y="220" width="60" height="40" rx="8"/><text class="lbl" x="50" y="245">n0</text>
+    <rect class="box b" x="105" y="220" width="60" height="40" rx="8"/><text class="lbl" x="135" y="245">n1</text>
+    <rect class="box b" x="190" y="220" width="60" height="40" rx="8"/><text class="lbl" x="220" y="245">n2</text>
+    <path class="w" d="M135 80 V120 H50 V218" marker-end="url(#c6a5)"/><text class="sub" x="92" y="112">random</text>
+    <path class="w" d="M50 262 V280 H220 V262" marker-end="url(#c6a5)"/>
+    <text class="sub" x="135" y="302">n0 forwards to n2</text>
+
+    <rect class="box" x="345" y="40" width="110" height="40" rx="8"/><text class="lbl" x="400" y="65">client</text>
+    <rect class="box b" x="325" y="100" width="150" height="40" rx="8"/><text class="lbl" x="400" y="125">routing tier</text>
+    <path class="w" d="M400 80 V98" marker-end="url(#c6a5)"/>
+    <rect class="box" x="285" y="220" width="60" height="40" rx="8"/><text class="lbl" x="315" y="245">n0</text>
+    <rect class="box" x="370" y="220" width="60" height="40" rx="8"/><text class="lbl" x="400" y="245">n1</text>
+    <rect class="box" x="455" y="220" width="60" height="40" rx="8"/><text class="lbl" x="485" y="245">n2</text>
+    <path class="w" d="M400 140 V170 H485 V218" marker-end="url(#c6a5)"/>
+    <text class="sub" x="400" y="302">tier forwards to n2</text>
+
+    <rect class="box b" x="610" y="40" width="110" height="40" rx="8"/><text class="lbl" x="665" y="65">client</text>
+    <rect class="box" x="550" y="220" width="60" height="40" rx="8"/><text class="lbl" x="580" y="245">n0</text>
+    <rect class="box" x="635" y="220" width="60" height="40" rx="8"/><text class="lbl" x="665" y="245">n1</text>
+    <rect class="box" x="720" y="220" width="60" height="40" rx="8"/><text class="lbl" x="750" y="245">n2</text>
+    <path id="p6-direct" class="w b" d="M665 80 V120 H750 V218" marker-end="url(#c6a5)"/>
+    <text class="sub" x="665" y="302">direct to n2</text>
+    <circle class="pulse" r="6"><animateMotion dur="1.8s" repeatCount="indefinite"><mpath href="#p6-direct"/></animateMotion></circle>
+  </svg>
+  <figcaption>Figure 5: "foo" lives on n2 in every panel. Blue outlines mark who holds the partition-to-node map: every node, the routing tier, or the client. That component decides where the request goes (after book Fig. 6-7).</figcaption>
+</figure>
+
+<ul>
+  <li><strong>The core difficulty:</strong> whoever routes (a node, the tier, or the client) must learn about assignment changes, and all participants must agree, or requests go to the wrong node. Consensus protocols exist but are hard to implement (Ch. 9). <span class="pg">p. 206</span></li>
+  <li><strong>ZooKeeper as coordinator:</strong> each node registers itself, ZooKeeper holds the authoritative partition-to-node map, and the routing tier or smart clients subscribe. On any ownership change or node add/remove, ZooKeeper notifies them. <span class="pg">p. 206</span></li>
+  <li><strong>Mapping contents:</strong> the book's example table links each key range (A-ak to Bayes, and so on) to a partition, a node and an IP address. <span class="pg">p. 207</span></li>
+  <li><strong>Who uses ZooKeeper-style metadata:</strong> LinkedIn's Espresso (via Helix, with a routing tier); MongoDB (own config servers, with <code>mongos</code> daemons as the routing tier); HBase, SolrCloud and Kafka. <span class="pg">p. 206</span></li>
+  <li><strong>Gossip instead:</strong> Cassandra and Riak spread cluster-state changes with a gossip protocol among nodes and use approach 1. That adds complexity to the nodes but removes the external coordinator. <span class="pg">p. 207</span></li>
+  <li><strong>Couchbase:</strong> doesn't rebalance automatically, which simplifies agreement. It usually runs a routing tier called <em>moxi</em> that learns changes from the cluster nodes. <span class="pg">p. 207</span></li>
+  <li><strong>Finding the IPs:</strong> clients of a routing tier or a random node still need machine addresses, but those change slowly, so DNS is often enough. <span class="pg">p. 207</span></li>
+</ul>
+<div class="tbl"><table>
+  <tr><th>Routing approach</th><th>Who knows the mapping</th><th>How it stays current</th><th>Examples</th></tr>
+  <tr><td>1 Any node forwards</td><td>Every node</td><td>Gossip protocol among nodes</td><td>Cassandra, Riak</td></tr>
+  <tr class="hl"><td>2 Routing tier</td><td>The tier</td><td>Subscribes to ZooKeeper / config servers</td><td>Espresso (Helix), MongoDB (<code>mongos</code>), Couchbase (moxi)</td></tr>
+  <tr><td>3 Partition-aware client</td><td>The client</td><td>Subscribes to ZooKeeper</td><td>Note: the book names no specific system for this row</td></tr>
+</table></div>
+<p class="note">Source: <span class="pg">pp. 205–207</span>. Note: the highlight just marks the architecture the book illustrates with ZooKeeper (book Fig. 6-8); the book doesn't rank the three.</p>
+
+<!-- ============================================================ -->
+<h2 id="s7">7. Parallel query execution</h2>
+<ul>
+  <li><strong>So far, simple access:</strong> single-key reads and writes, plus scatter/gather for local indexes. That's about what most NoSQL distributed stores support. <span class="pg">p. 207</span></li>
+  <li><strong>MPP databases go further:</strong> massively parallel processing relational products, often for analytics, handle warehouse queries with joins, filtering, grouping and aggregation. <span class="pg">p. 207</span></li>
+  <li><strong>How:</strong> the MPP optimizer breaks a query into stages and partitions, many running in parallel on different nodes. Queries that scan large parts of the data benefit most. <span class="pg">pp. 207–208</span></li>
+  <li><strong>A specialized field:</strong> analytics is commercially important, so it gets lots of attention. Some techniques come back in Ch. 10. <span class="pg">p. 208</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s8">8. Summary</h2>
+<ul>
+  <li><strong>When to partition:</strong> when there's too much data to store and process on one machine. <span class="pg">p. 208</span></li>
+  <li><strong>The aim:</strong> spread data and query load evenly and avoid hot spots, by picking a scheme that fits your data and rebalancing as nodes come and go. <span class="pg">p. 208</span></li>
+  <li><strong>Key range:</strong> sorted keys and efficient range queries, but hot spots when access clusters on nearby keys. Usually rebalanced dynamically by splitting ranges. <span class="pg">p. 208</span></li>
+  <li><strong>Hash:</strong> destroys key order (inefficient range queries) but spreads load more evenly. Usually a fixed number of partitions, several per node, moved whole. <span class="pg">p. 208</span></li>
+  <li><strong>Hybrid:</strong> a compound key, with one part choosing the partition and another the sort order. <span class="pg">p. 208</span></li>
+  <li><strong>Secondary indexes:</strong> document-partitioned (one partition on write, scatter/gather on read) or term-partitioned (several partitions on write, one on read). <span class="pg">pp. 208–209</span></li>
+  <li><strong>Routing:</strong> anything from partition-aware load balancing to full parallel query engines. <span class="pg">p. 209</span></li>
+  <li><strong>Next up:</strong> partitions work mostly independently, which is what lets the system scale. But writes across several partitions are hard to reason about (what if one succeeds and another fails?), which leads to transactions in Ch. 7. <span class="pg">p. 209</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s9">9. Key terminology</h2>
+<dl class="terms">
+  <dt>Partition (shard, region, tablet, vnode, vBucket) <span class="pg">p. 191</span></dt><dd>A subset of the data. Each record belongs to exactly one.</dd>
+  <dt>Shared-nothing cluster <span class="pg">p. 192</span></dt><dd>Independent nodes, each with its own disks and CPUs, across which partitions are spread.</dd>
+  <dt>Skew <span class="pg">p. 193</span></dt><dd>Uneven partitioning, where some partitions get more data or queries.</dd>
+  <dt>Hot spot <span class="pg">p. 193</span></dt><dd>A partition (or node) with disproportionately high load.</dd>
+  <dt>Key-range partitioning <span class="pg">p. 194</span></dt><dd>Each partition owns a contiguous, sorted range of keys.</dd>
+  <dt>Hash partitioning <span class="pg">p. 195</span></dt><dd>Each partition owns a range of hash values of the key.</dd>
+  <dt>Consistent hashing <span class="pg">p. 196</span></dt><dd>Karger et al.'s random-boundary scheme for CDN caches. Ambiguous for databases; prefer "hash partitioning".</dd>
+  <dt>Compound primary key <span class="pg">p. 196</span></dt><dd>First column hashed for the partition, the rest used for sort order (Cassandra).</dd>
+  <dt>Secondary index <span class="pg">p. 197</span></dt><dd>An index for finding all records with a given value, not one unique record.</dd>
+  <dt>Document-partitioned (local) index <span class="pg">p. 199</span></dt><dd>Each partition indexes only its own documents.</dd>
+  <dt>Scatter/gather <span class="pg">p. 199</span></dt><dd>Sending a query to every partition and combining the results.</dd>
+  <dt>Term-partitioned (global) index <span class="pg">p. 200</span></dt><dd>One index over all data, partitioned by the term (or its hash).</dd>
+  <dt>Rebalancing <span class="pg">p. 201</span></dt><dd>Moving data between nodes to restore a fair load.</dd>
+  <dt>Fixed number of partitions <span class="pg">p. 202</span></dt><dd>Many more partitions than nodes. Only the partition-to-node assignment changes.</dd>
+  <dt>Dynamic partitioning / pre-splitting <span class="pg">pp. 203–204</span></dt><dd>Split big partitions and merge small ones. Pre-splitting configures initial partitions on an empty database.</dd>
+  <dt>Service discovery <span class="pg">p. 205</span></dt><dd>The general problem of finding which address serves a request.</dd>
+  <dt>Routing tier <span class="pg">p. 205</span></dt><dd>A partition-aware load balancer that only forwards requests.</dd>
+  <dt>Coordination service (ZooKeeper) <span class="pg">p. 206</span></dt><dd>Holds the authoritative partition-to-node map and notifies subscribers of changes.</dd>
+  <dt>Gossip protocol <span class="pg">p. 207</span></dt><dd>Nodes spread cluster-state changes among themselves (Cassandra, Riak).</dd>
+  <dt>MPP (massively parallel processing) <span class="pg">p. 207</span></dt><dd>Analytic databases that split complex queries into parallel stages across nodes.</dd>
+</dl>
+
+<!-- ============================================================ -->
+<h2 id="s10">10. Self-check</h2>
+<details><summary>Why not just assign records to nodes at random?</summary>The data would be spread evenly, but you couldn't know which node holds an item, so every read would have to query all nodes in parallel. <span class="pg">p. 193</span></details>
+<details><summary>A sensor database keyed by timestamp is slow on writes. Why, and what's the fix?</summary>Key-range partitions follow time, so all current writes hit today's partition. Prefix the key with the sensor name, accepting one range query per sensor for time-range reads. <span class="pg">pp. 194–195</span></details>
+<details><summary>What do you give up with hash partitioning?</summary>Efficient range queries on the key. Adjacent keys scatter, so a range query must go to every partition (MongoDB) or isn't supported at all (Riak, Couchbase, Voldemort). <span class="pg">p. 196</span></details>
+<details><summary>How does Cassandra get both even spread and range scans?</summary>A compound key: only the first column is hashed for the partition, and the remaining columns sort data within it. Fix the first column (e.g. user_id) and you can range-scan the rest (e.g. timestamp). <span class="pg">p. 196</span></details>
+<details><summary>Hashing doesn't fix a celebrity's hot key. What can the application do, and what does it cost?</summary>Append or prepend a random number (two digits splits it into 100 keys). Reads must then gather all 100 keys, and you must track which keys are split. <span class="pg">p. 197</span></details>
+<details><summary>Compare reads and writes for local and global secondary indexes.</summary>Local: a write touches one partition, a read scatters to all. Global: a read hits one index partition, a write may update several, usually asynchronously. <span class="pg">pp. 199–200</span></details>
+<details><summary>Why is hash mod N bad for rebalancing?</summary>Changing N relocates most keys. Hash 123456 lives on node 6, 3 or 0 for 10, 11 or 12 nodes. <span class="pg">pp. 201–202</span></details>
+<details><summary>With a fixed number of partitions, what changes when a node joins?</summary>Only which node holds which partitions. The newcomer takes whole partitions from existing nodes; the partition count and key-to-partition mapping stay the same. <span class="pg">p. 202</span></details>
+<details><summary>What's the main drawback of dynamic partitioning on a new database, and the workaround?</summary>It starts as one partition, so one node takes all writes until the first split. Pre-splitting helps, but needs the key distribution in advance for key ranges. <span class="pg">p. 204</span></details>
+<details><summary>Why might you want a human to approve rebalancing?</summary>Automatic rebalancing combined with automatic failure detection can wrongly declare a slow node dead and pile its load onto others, which can cascade. <span class="pg">p. 205</span></details>
+<details><summary>How do routing components learn about partition moves?</summary>Many systems use a coordinator such as ZooKeeper that holds the authoritative map and notifies the routing tier or clients. Cassandra and Riak use gossip among nodes instead. <span class="pg">pp. 206–207</span></details>
+
+<h2 id="quiz">Quiz</h2>
+<p class="note">45 questions covering every section. Choose Quick (10 random) or Full. Pick an answer to see the explanation and page.</p>
+<div class="quiz" data-src="quiz-data" data-id="ch06"></div>
+<script type="application/json" id="quiz-data">[
+{"section":"Why partition","q":"According to the book, what is the main reason to partition data?","options":["To make replication unnecessary","To guarantee consistency between replicas","Scalability: spread data over many disks and query load over many processors","To protect against network partitions"],"answer":2,"explain":"Partitions are placed on different nodes of a shared-nothing cluster, so both storage and query load spread out.","page":"p. 192"},
+{"section":"Why partition","q":"A colleague says 'partitioning' and 'network partition' mean the same thing. What's correct?","options":["Both describe splitting a dataset across nodes","A network partition is a kind of hot spot","Partitioning only happens after a network partition","Partitioning is deliberately splitting a database; a network partition (netsplit) is a network fault"],"answer":3,"explain":"The chapter's partitioning is intentional. Netsplits are faults between nodes, discussed in Ch. 8.","page":"p. 191"},
+{"section":"Why partition","q":"In a partitioned database, which kind of query scales most simply by adding nodes?","options":["Small queries that touch a single partition","Large analytic queries that join across all partitions","Queries that must lock every partition","Queries that use a global index with synchronous updates"],"answer":0,"explain":"Each node runs single-partition queries independently. Large complex queries can be parallelized, but that is much harder.","page":"p. 192"},
+{"section":"Partitioning and replication","q":"A system combines partitioning with leader-follower replication. What role does a single node typically play?","options":["Leader for all partitions it stores","Leader for some partitions and follower for others","Follower only, with a separate leader cluster","Either leader or follower for the whole dataset"],"answer":1,"explain":"Each partition's leader is assigned to one node and its followers to others, so roles mix on each node.","page":"pp. 192–193"},
+{"section":"Partitioning and replication","q":"Each record belongs to exactly one partition. On how many nodes can that record be stored?","options":["Exactly one","Exactly two","On every node in the cluster","On several nodes, because each partition is replicated"],"answer":3,"explain":"Partitioning decides the partition; replication copies that partition to several nodes for fault tolerance.","page":"p. 192"},
+{"section":"Partitioning and replication","q":"Why can the chapter set replication aside while discussing partitioning?","options":["Partitioned databases never replicate","Replication only matters for key-range partitioning","The choice of partitioning scheme is mostly independent of the replication scheme","Replication is handled by the routing tier"],"answer":2,"explain":"Everything about replication from Ch. 5 applies to each partition, and the two choices are largely independent.","page":"p. 192"},
+{"section":"Partitioning of key-value data","q":"A 10-node cluster has all of its load landing on one partition. What is the effect?","options":["Throughput is roughly that of a single busy node, with nine nodes idle","Throughput is 10× a single node, as planned","The cluster automatically splits the load evenly","Only reads are affected, not writes"],"answer":0,"explain":"That's extreme skew: the busy node is the bottleneck and partitioning brings little benefit. That partition is a hot spot.","page":"p. 193"},
+{"section":"Partitioning of key-value data","q":"Why are partition boundaries in key-range partitioning often unevenly spaced?","options":["To make hashing faster","Because the data itself isn't evenly distributed across the key space","Because each node needs a different number of keys","To support secondary indexes"],"answer":1,"explain":"In the encyclopedia example, volume 1 covers A–B while volume 12 covers T through Z. Boundaries must adapt to the data.","page":"p. 194"},
+{"section":"Partitioning of key-value data","q":"Why is assigning records to nodes at random a poor partitioning strategy, even though it spreads data evenly?","options":["It creates hot spots on the first node","You can't tell which node holds an item, so reads must query every node","Random assignment breaks replication","It makes writes require distributed transactions"],"answer":1,"explain":"Random placement balances data, but a lookup has no way to find the right node and must ask all nodes in parallel.","page":"p. 193"},
+{"section":"Partitioning of key-value data","q":"A sensor network stores readings with key-range partitioning, keyed by timestamp. Writes are slow and one node is overloaded. What is the book's suggested fix?","options":["Switch to a fixed number of partitions","Add more replicas of today's partition","Prefix each key with the sensor name, so data is partitioned by sensor first, then time","Use a cryptographically strong hash of the timestamp"],"answer":2,"explain":"Leading the key with the sensor name spreads concurrent writes across partitions. The cost is one range query per sensor for time-range reads.","page":"p. 195"},
+{"section":"Partitioning of key-value data","q":"What is required of the hash function used for partitioning?","options":["It must be cryptographically strong, like SHA-256","It must preserve the sort order of keys","It must be chosen randomly per node","It needs to spread keys evenly, but doesn't need cryptographic strength"],"answer":3,"explain":"Cassandra and MongoDB use MD5, and Voldemort uses Fowler–Noll–Vo. Even distribution is what matters.","page":"p. 195"},
+{"section":"Partitioning of key-value data","q":"In MongoDB with hash-based sharding enabled, what happens to a range query on the shard key?","options":["It goes to one partition, since the range is contiguous","It must be sent to all partitions","It is rejected outright","It's served from a global secondary index"],"answer":1,"explain":"Hashing scatters adjacent keys across partitions, so the sort order is lost and every partition must be asked.","page":"p. 196"},
+{"section":"Partitioning of key-value data","q":"In Cassandra, updates have primary key (user_id, update_timestamp). Which query is efficient?","options":["All updates across all users in the last hour","All users whose IDs fall between 1000 and 2000","Any query, since Cassandra keeps the whole key sorted globally","One user's updates within a time interval, sorted by time"],"answer":3,"explain":"Only user_id is hashed to choose the partition. Within that partition, rows are sorted by the remaining columns, so a fixed user_id allows a range scan on timestamp.","page":"p. 196"},
+{"section":"Partitioning of key-value data","q":"What does the book recommend about the term 'consistent hashing'?","options":["Avoid it and say 'hash partitioning', because it's confusing and the original technique works poorly for databases","Use it for any hash-partitioned database","It means the same as replica consistency","It is the standard rebalancing method in most databases"],"answer":0,"explain":"Consistent hashing is a CDN caching technique; 'consistent' is unrelated to replica or ACID consistency, and it's rarely used in databases.","page":"p. 196"},
+{"section":"Partitioning of key-value data","q":"A celebrity's user ID receives a huge burst of writes. The database already uses hash partitioning. What is true?","options":["Hashing spreads the writes across all partitions automatically","Most databases detect and split such keys automatically","Hashing doesn't help; the app can add a random suffix to split the key, at the cost of reading all split keys","The only fix is to switch to key-range partitioning"],"answer":2,"explain":"Identical keys hash identically. Splitting a hot key into, say, 100 keys spreads writes, but reads must combine all 100 and you must track which keys are split.","page":"p. 197"},
+{"section":"Partitioning and secondary indexes","q":"Why do secondary indexes complicate partitioning?","options":["They look up all records with a value rather than one record by key, so they don't map neatly to partitions","They can only be built on relational databases","They require synchronous replication","They make primary-key lookups slower"],"answer":0,"explain":"The primary key decides a record's partition, but a value like color:red can appear in records on any partition.","page":"pp. 197–198"},
+{"section":"Partitioning and secondary indexes","q":"A used-car site uses document-partitioned (local) secondary indexes. A user searches for red cars. What happens?","options":["The query goes only to the partition holding color:red","The query is sent to all partitions and the results are combined (scatter/gather)","The query reads a global index stored on one node","The query must run inside a distributed transaction"],"answer":1,"explain":"Each partition indexes only its own documents, so red cars can be anywhere. Scatter/gather is expensive and prone to tail latency amplification.","page":"p. 199"},
+{"section":"Partitioning and secondary indexes","q":"Vendors of document-partitioned databases advise serving secondary-index queries from a single partition. When is that especially hard?","options":["When the database uses hash partitioning","When there are fewer than ten partitions","When one query filters on several secondary indexes at once, like color and make","When writes are rare"],"answer":2,"explain":"You can align partitioning with one attribute at most; combining filters on several indexes usually needs scatter/gather.","page":"p. 199"},
+{"section":"Partitioning and secondary indexes","q":"What is the main downside of a term-partitioned (global) secondary index?","options":["Reads must contact every partition","It can't support range scans","It must be stored on a single node","A single document write may update several index partitions, and updates are often asynchronous"],"answer":3,"explain":"Each term in a document may live on a different partition. Keeping the index exactly current needs a distributed transaction, so many systems update it asynchronously.","page":"p. 200"},
+{"section":"Partitioning and secondary indexes","q":"You build a global index on the cars' asking price and need range queries like 'price between 5,000 and 8,000'. How should the index be partitioned?","options":["By a hash of the term, for even load","By document ID","Randomly across nodes","By the term itself, so nearby values stay together for range scans"],"answer":3,"explain":"Partitioning by the term keeps ranges scannable; hashing the term spreads load more evenly but loses that ability.","page":"p. 200"},
+{"section":"Partitioning and secondary indexes","q":"Right after writing an item, a DynamoDB query on a global secondary index doesn't return it. What is the likely reason?","options":["The write failed silently","The query used scatter/gather and timed out","Global index updates are asynchronous and can lag, normally by a fraction of a second","Global indexes only include data from one partition"],"answer":2,"explain":"Keeping a term-partitioned index exactly current would need a distributed transaction, so updates are asynchronous; delays grow during faults.","page":"p. 200"},
+{"section":"Partitioning and secondary indexes","q":"On a key-value store without secondary indexes, you maintain your own value-to-ID mapping in application code. What is the main risk?","options":["The mapping can drift out of sync with the data through race conditions and partial write failures","It forces every read to scatter/gather","It disables hash partitioning","It makes the database reject range queries"],"answer":0,"explain":"Without care (or multi-object transactions), concurrent and partially failed writes leave the hand-built index inconsistent.","page":"p. 198"},
+{"section":"Rebalancing partitions","q":"Which of these is one of the book's minimum requirements for rebalancing?","options":["Every key must stay on its original node","The database keeps accepting reads and writes while rebalancing runs","All partitions must be the same size in bytes","Rebalancing must be triggered automatically"],"answer":1,"explain":"The requirements are a fair load afterwards, continued service during the move, and no more data movement than necessary.","page":"p. 201"},
+{"section":"Rebalancing partitions","q":"With hash(key) = 123456 and hash mod N placement, the cluster grows from 10 to 11 nodes. What happens to the key?","options":["It moves from node 6 to node 3","It stays on node 6","It moves from node 6 to node 0","It moves to the new node 10"],"answer":0,"explain":"123456 mod 10 = 6 and 123456 mod 11 = 3. Most keys move when N changes, which is why mod N makes rebalancing too expensive.","page":"p. 202"},
+{"section":"Rebalancing partitions","q":"A cluster uses a fixed number of partitions, and a new node is added. Which statement is correct?","options":["Keys are re-hashed into a larger number of partitions","Partitions are split in half and one half moves to the new node","Only the assignment of whole partitions to nodes changes; the new node takes some from each existing node","All partitions are moved to rebalance from scratch"],"answer":2,"explain":"The partition count and the key-to-partition mapping stay fixed. Whole partitions move, and the old assignment serves requests during the transfer.","page":"p. 202"},
+{"section":"Rebalancing partitions","q":"Why must you choose the partition count carefully in a fixed-partition database?","options":["It sets the replication factor","It caps the maximum number of nodes, yet each partition adds management overhead","It determines which hash function is used","It can be changed freely at any time, so it doesn't matter"],"answer":1,"explain":"Many fixed-partition databases don't split partitions, so the initial count limits growth. Picking too many partitions wastes overhead.","page":"p. 202"},
+{"section":"Rebalancing partitions","q":"Your fixed-partition cluster mixes old small machines with new powerful ones. How can the book's approach account for that?","options":["Give the powerful nodes a different hash function","Use hash mod N with weights","Assign more partitions to the more powerful nodes","Run the powerful nodes as routing tiers only"],"answer":2,"explain":"Since whole partitions are the unit of assignment, giving a node more partitions makes it take a larger share of the load.","page":"p. 202"},
+{"section":"Rebalancing partitions","q":"Why do key-range-partitioned databases like HBase and RethinkDB use dynamic partitioning instead of fixed boundaries?","options":["Fixed boundaries can't be replicated","Hashing requires dynamic partitions","Dynamic partitioning avoids the need for a routing tier","Badly chosen fixed boundaries could put almost all data in one partition, and fixing them by hand is tedious"],"answer":3,"explain":"Hashing spreads keys uniformly, but key ranges depend on the data, so boundaries must adapt as the data grows.","page":"p. 203"},
+{"section":"Rebalancing partitions","q":"In HBase, a partition grows beyond its configured size (10 GB by default). What happens?","options":["It is split into two partitions of roughly half the data each, and one half can move to another node","Writes to it are rejected until data is deleted","It is merged with its neighbour","The cluster adds a new node automatically"],"answer":0,"explain":"Dynamic partitioning splits oversized partitions and merges shrunken ones, similar to a B-tree's top level. HBase moves the files through HDFS.","page":"p. 203"},
+{"section":"Rebalancing partitions","q":"A new HBase table uses dynamic partitioning and receives heavy writes right away. What problem is likely, and what helps?","options":["Too many tiny partitions; merge them","Partitions exceed 10 GB immediately; lower the threshold","Hash collisions; switch to MD5","All writes hit a single partition on one node until it splits; pre-splitting helps if you know the key distribution"],"answer":3,"explain":"An empty database starts with one partition because there's no information for boundaries. HBase and MongoDB allow pre-splitting.","page":"p. 204"},
+{"section":"Rebalancing partitions","q":"Why did Cassandra abandon its pre-1.2 strategy of one large pseudo-random hash range per node?","options":["It didn't support replication","Load was poorly distributed, and adding a node meant an expensive range split that hurt query performance","It required ZooKeeper","It couldn't store more than 10 GB per node"],"answer":1,"explain":"Handing half a range to a newcomer was costly to do in the background, so Cassandra moved to a fixed number of partitions.","page":"p. 204"},
+{"section":"Rebalancing partitions","q":"A node is briefly slow because it's overloaded, and the cluster rebalances fully automatically. What risk does the book describe?","options":["The node's data is permanently lost","Clients stop being able to find any node","Other nodes declare it dead and take on its load, which can overload them and cascade","The partition count increases until it hits its maximum"],"answer":2,"explain":"Automatic rebalancing plus automatic failure detection can turn one slow node into a cascading failure. A human in the loop helps.","page":"p. 205"},
+{"section":"Request routing","q":"How do Cassandra and Riak route a request to the right partition?","options":["Nodes share cluster state via gossip; a request can go to any node, which forwards it","A ZooKeeper-backed routing tier forwards every request","Clients query DNS for each key's node","An administrator manually configures each client"],"answer":0,"explain":"They avoid an external coordinator by gossiping cluster changes among nodes and using the 'contact any node' approach, at the cost of more complex nodes.","page":"p. 207"},
+{"section":"Request routing","q":"Which description fits a routing tier?","options":["A node that stores partitions and also forwards requests it can't serve","A client library that knows the partition map","A partition-aware load balancer that forwards requests but handles none itself","A DNS server that maps keys to IPs"],"answer":2,"explain":"Approach 2 sends every request to a tier whose only job is deciding which node should handle it.","page":"p. 205"},
+{"section":"Request routing","q":"Why is keeping routing information correct a hard problem?","options":["IP addresses change on every request","Hash functions are expensive to compute","Routing tables are too large to store","All participants must agree on partition ownership, and consensus protocols are hard to implement"],"answer":3,"explain":"If the routing components disagree, requests go to the wrong nodes. Many systems lean on a coordination service instead of building consensus themselves.","page":"p. 206"},
+{"section":"Request routing","q":"In a system that uses ZooKeeper for routing, what does ZooKeeper do?","options":["Serves all reads and writes for hot partitions","Holds the authoritative partition-to-node mapping and notifies subscribers like the routing tier when it changes","Rebalances partitions by itself whenever load is uneven","Replaces DNS for finding machine addresses"],"answer":1,"explain":"Nodes register in ZooKeeper; the routing tier or smart clients subscribe and get notified on ownership changes or node additions and removals.","page":"p. 206"},
+{"section":"Request routing","q":"Clients of a routing tier still need the tier's IP addresses. Why is DNS often good enough for that?","options":["Machine addresses change much less often than the partition-to-node assignment","DNS stores the partition map","DNS performs consensus among nodes","The routing tier never changes IP addresses by design"],"answer":0,"explain":"Fast-changing partition assignments need a coordinator, but slowly changing machine addresses can be found through DNS.","page":"p. 207"},
+{"section":"Parallel query execution","q":"How does a massively parallel processing (MPP) database run a complex warehouse query?","options":["It sends the whole query to one node with the most data","It converts the query into single-key lookups","The optimizer breaks it into stages and partitions, many of which run in parallel on different nodes","It requires the client to split the query manually"],"answer":2,"explain":"Joins, filtering, grouping and aggregation are split into execution stages spread over the cluster.","page":"pp. 207–208"},
+{"section":"Parallel query execution","q":"Which kind of query benefits most from MPP-style parallel execution?","options":["A single-key read","A query that scans large parts of the dataset","A write to one partition","A lookup in a term-partitioned index"],"answer":1,"explain":"Large scans can be divided across many nodes; most NoSQL stores only support single-key access plus scatter/gather.","page":"p. 208"},
+{"section":"Summary","q":"Which pairing of partitioning scheme and rebalancing approach does the summary describe as typical?","options":["Key range with hash mod N; hash with dynamic splitting","Both schemes always use a fixed number of partitions","Hash with one big range per node; key range with pre-splitting only","Key range with dynamic range splitting; hash with a fixed number of partitions moved whole"],"answer":3,"explain":"Key-range partitions are usually split when they get too big; hash partitions are usually fixed in number and moved between nodes.","page":"p. 208"},
+{"section":"Summary","q":"Why does the end of the chapter point toward transactions?","options":["A write to one partition may succeed while a write to another fails, which is hard to reason about","Partitioned databases can't replicate without transactions","Hash partitioning requires transactions for every read","Routing tiers need transactions to forward requests"],"answer":0,"explain":"Partitions are mostly independent, which enables scaling but makes multi-partition writes tricky. Ch. 7 covers transactions.","page":"p. 209"},
+{"section":"Key terminology","q":"A team uses HBase 'regions', another uses MongoDB 'shards' and a third uses Cassandra 'vnodes'. What is true?","options":["They are three different kinds of replica","Regions and shards are partitions, but vnodes are nodes","They are all names for what the book calls a partition","They describe three different rebalancing strategies"],"answer":2,"explain":"Shard, region, tablet, vnode and vBucket are system-specific names for a partition.","page":"p. 191"},
+{"section":"Key terminology","q":"What does 'scatter/gather' describe?","options":["Splitting a hot key with a random suffix","Sending a query to every partition and combining the results","Moving partitions from all nodes to a new node","Gossiping cluster state between nodes"],"answer":1,"explain":"It's how reads on document-partitioned indexes work, and it can be expensive because of tail latency amplification.","page":"p. 199"},
+{"section":"Self-check","q":"Your app does many secondary-index lookups, few writes, and can tolerate index results being briefly stale. Which index design fits best?","options":["Document-partitioned (local) index","No secondary index; scan everything","A single unpartitioned index on one node","Term-partitioned (global) index"],"answer":3,"explain":"A global index serves each lookup from one partition. Its costs, multi-partition and often asynchronous writes, matter less for this workload.","page":"p. 200"},
+{"section":"Self-check","q":"You run a hash-partitioned store on 10 nodes and expect to grow to many more. Which rebalancing setup follows the book?","options":["hash mod N, adding nodes one at a time","One big hash range per node, split when nodes join","A fixed number of partitions, set well above today's node count but not absurdly high","Dynamic splitting with no initial partitions"],"answer":2,"explain":"Fixed partitions suit hashing; the count caps cluster size, so pick it high enough for growth while keeping per-partition overhead in check.","page":"p. 202"}
+]</script>
+<script src="assets/quiz.js" defer></script>
+
+</main>
+</body>
+</html>

@@ -1,0 +1,726 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DDIA Ch8 Distributed Trouble</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1d1d1f; --muted:#6b6b70; --line:#d9d6cf; --card:#fff;
+          --blue:#2f6fde; --blue-soft:#e8f0fd; --orange:#e2711d; --orange-soft:#fdf0e6; --green:#1f9d6b; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+          --bg:#17171a; --fg:#ececef; --muted:#a0a0a8; --line:#3a3a40; --card:#202024;
+          --blue:#6b9cf5; --blue-soft:#1f2a40; --orange:#f39a55; --orange-soft:#3a2a1d; --green:#3fc48f; } }
+  :root[data-theme="dark"] { --bg:#17171a; --fg:#ececef; --muted:#a0a0a8; --line:#3a3a40; --card:#202024;
+          --blue:#6b9cf5; --blue-soft:#1f2a40; --orange:#f39a55; --orange-soft:#3a2a1d; --green:#3fc48f; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:17px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:860px; margin:0 auto; padding:40px 16px 80px; }
+  header .src { color:var(--muted); font-size:15px; }
+  h1 { font-size:30px; line-height:1.25; margin:0 0 6px; }
+  h2 { font-size:22px; margin:44px 0 10px; padding-top:12px; border-top:1px solid var(--line); }
+  h3 { font-size:18px; margin:26px 0 6px; }
+  .tldr { background:var(--blue-soft); border-radius:10px; padding:14px 18px; margin:20px 0; }
+  .tldr ul { margin:6px 0 0; }
+  nav.toc { font-size:15px; color:var(--muted); margin:10px 0 0; }
+  nav.toc a { color:var(--blue); text-decoration:none; }
+  ul, ol { padding-left:20px; } li { margin:6px 0; }
+  a { color:var(--blue); }
+  .pg { color:var(--blue); font-size:14px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .trap { background:var(--orange-soft); border-left:4px solid var(--orange); padding:10px 14px; border-radius:6px; margin:12px 0; }
+  .note { color:var(--muted); font-size:15px; }
+  .flow { font-family:ui-monospace,Menlo,monospace; font-size:15px; }
+  code { font-family:ui-monospace,Menlo,monospace; font-size:15px; }
+  .tbl { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:15px; margin:12px 0; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  tr.hl td { background:var(--blue-soft); }
+  dl.terms dt { font-weight:600; } dl.terms dd { margin:0 0 8px; color:var(--muted); }
+  figure { margin:22px 0; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  figure svg { width:100%; height:auto; display:block; }
+  figcaption { color:var(--muted); font-size:14px; margin-top:8px; }
+  details { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px 14px; margin:8px 0; }
+  summary { cursor:pointer; font-weight:600; }
+  /* diagram parts */
+  .box { fill:var(--card); stroke:var(--line); stroke-width:2; }
+  .box.b { stroke:var(--blue); } .box.g { stroke:var(--green); } .box.o { stroke:var(--orange); }
+  .lbl { fill:var(--fg); font:600 15px system-ui,sans-serif; text-anchor:middle; }
+  .sub { fill:var(--muted); font:13px ui-monospace,Menlo,monospace; text-anchor:middle; }
+  .sub.o { fill:var(--orange); } .sub.b { fill:var(--blue); } .sub.g { fill:var(--green); }
+  .ttl { fill:var(--fg); font:700 16px system-ui,sans-serif; text-anchor:middle; letter-spacing:.04em; }
+  .w { stroke:var(--muted); stroke-width:2; fill:none; }
+  .w.b { stroke:var(--blue); } .w.o { stroke:var(--orange); } .w.g { stroke:var(--green); }
+  .life { stroke:var(--line); stroke-width:2; stroke-dasharray:4 5; fill:none; }
+  .life.o { stroke:var(--orange); stroke-dasharray:none; stroke-width:4; opacity:.6; }
+  .pulse { fill:var(--blue); filter:drop-shadow(0 0 6px var(--blue)); }
+  @media (prefers-reduced-motion: reduce) { .pulse { display:none; } }
+</style>
+<link rel="stylesheet" href="assets/quiz.css">
+</head>
+<body>
+<main>
+<header>
+  <div class="note"><a href="./">← All chapters</a></div>
+  <h1>Chapter 8 — The Trouble with Distributed Systems</h1>
+  <div class="src">Notes on <em>Designing Data-Intensive Applications</em>, Martin Kleppmann (O’Reilly, 2017) · Chapter 8, pp. 265–303. Page refs are the printed page numbers in your PDF.</div>
+  <nav class="toc">
+    <a href="#s1">1 Partial failures</a> · <a href="#s2">2 Unreliable networks</a> · <a href="#s3">3 Timeouts &amp; queueing</a> ·
+    <a href="#s4">4 Sync vs async networks</a> · <a href="#s5">5 Unreliable clocks</a> · <a href="#s6">6 Relying on clocks</a> ·
+    <a href="#s7">7 Process pauses</a> · <a href="#s8">8 Knowledge &amp; truth</a> · <a href="#s9">9 Byzantine faults</a> ·
+    <a href="#s10">10 System models</a> · <a href="#s11">11 Summary</a> · <a href="#s12">12 Terms</a> · <a href="#s13">13 Self-check</a> · <a href="#quiz">Quiz</a>
+  </nav>
+</header>
+
+<div class="tldr"><strong>TL;DR</strong>
+  <ul>
+    <li>In a distributed system, parts can break while the rest keeps working. These <strong>partial failures</strong> are nondeterministic, and you often can't even tell whether an operation succeeded. <span class="pg">p. 267</span></li>
+    <li>Networks lose and delay packets with no upper bound. A missing reply could mean a lost request, a dead node or a lost response, and a <strong>timeout</strong> can't tell them apart. <span class="pg">pp. 270–271</span></li>
+    <li>Clocks drift, jump and disagree. Use <strong>monotonic</strong> clocks for durations. Don't order events across nodes by time-of-day timestamps (LWW silently drops writes). <span class="pg">pp. 280–284</span></li>
+    <li>A process can pause for seconds or minutes (GC, VM suspend, swapping) without noticing. A node can't trust its own view: let a <strong>majority</strong> decide, and protect resources with <strong>fencing tokens</strong>. <span class="pg">pp. 288–295</span></li>
+    <li>Reason with a <strong>system model</strong> (usually partially synchronous + crash-recovery) and split properties into <strong>safety</strong> (must always hold) and <strong>liveness</strong> (may carry caveats). <span class="pg">pp. 299–301</span></li>
+  </ul>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s1">1. Faults and partial failures</h2>
+<ul>
+  <li><strong>Chapter stance:</strong> maximum pessimism. Assume anything that can go wrong will, except that faults are taken to be non-Byzantine. <span class="pg">p. 265</span></li>
+  <li><strong>Single computer, deterministic:</strong> with working hardware the same operation gives the same result. A hardware fault usually causes total failure (kernel panic) rather than wrong answers. <span class="pg">p. 266</span></li>
+  <li><strong>Deliberate design choice:</strong> computers prefer to crash outright over returning wrong results, so they present an idealized, mathematically perfect model. <span class="pg">p. 266</span></li>
+  <li><strong>Distributed reality:</strong> networked machines face the messy physical world. Coda Hale's list includes in-DC partitions, PDU and switch failures, whole-rack power cycles, and a truck driven into a DC's HVAC system. <span class="pg">pp. 266–267</span></li>
+  <li><strong>Partial failure:</strong> some parts are broken in unpredictable ways while others work. It is nondeterministic, and this is what makes distributed systems hard. <span class="pg">p. 267</span></li>
+</ul>
+
+<h3>Cloud computing vs supercomputing</h3>
+<div class="tbl"><table>
+  <tr><th></th><th>High-performance computing (supercomputers)</th><th>Cloud / internet services</th></tr>
+  <tr><td>Workload</td><td>Batch scientific jobs (weather, molecular dynamics) that can be stopped and restarted</td><td>Online, low latency at any time. Stopping for repair is unacceptable</td></tr>
+  <tr><td>Fault handling</td><td>Checkpoint to durable storage. On a node failure, stop the whole cluster and restart from the checkpoint, so partial failure becomes total failure</td><td>Tolerate failed nodes and keep working</td></tr>
+  <tr><td>Hardware</td><td>Specialized, reliable nodes. Shared memory, RDMA, meshes and toruses</td><td>Commodity machines (cheaper, higher failure rates). IP/Ethernet in Clos topologies</td></tr>
+  <tr class="hl"><td>Book's focus</td><td>No</td><td>Yes: assume something is always broken, since giving up would mean the system never works</td></tr>
+</table></div>
+<p class="note">Source: <span class="pg">pp. 267–268</span>. Traditional enterprise datacenters sit between the two. <span class="pg">p. 267</span></p>
+<ul>
+  <li><strong>Tolerance helps operations:</strong> rolling upgrades restart one node at a time, and a slow cloud VM can simply be killed and replaced. <span class="pg">p. 268</span></li>
+  <li><strong>Geo-distribution:</strong> keeping data near users means traffic crosses the internet, which is slow and unreliable compared with local networks. <span class="pg">p. 268</span></li>
+  <li><strong>Even small systems:</strong> sooner or later something breaks, so fault handling must be part of the design, and operators must know what to expect. <span class="pg">pp. 268–269</span></li>
+  <li><strong>Test unlikely faults:</strong> create them deliberately in testing. Suspicion, pessimism and paranoia pay off. <span class="pg">p. 269</span></li>
+</ul>
+
+<h3>Building a reliable system from unreliable components</h3>
+<ul>
+  <li><strong>Not the weakest link:</strong> a system can be more reliable than its parts. This is an old idea in computing. <span class="pg">p. 269</span></li>
+  <li><strong>Error-correcting codes:</strong> transmit data accurately over a channel that flips occasional bits, for example from radio interference. <span class="pg">p. 269</span></li>
+  <li><strong>TCP on top of IP:</strong> IP may drop, delay, duplicate or reorder packets. TCP retransmits, removes duplicates and reorders. <span class="pg">p. 269</span></li>
+  <li><strong>There's always a limit:</strong> ECC can't beat a signal swamped by noise, and TCP can't remove network delay. The higher layer still helps, because the remaining faults are easier to reason about. <span class="pg">p. 269</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s2">2. Unreliable networks</h2>
+<ul>
+  <li><strong>Shared-nothing:</strong> each machine has its own memory and disk, and the network is the only way to communicate. <span class="pg">p. 269</span></li>
+  <li><strong>Asynchronous packet networks:</strong> the internet and most datacenter Ethernet give no guarantee about when, or whether, a packet arrives. <span class="pg">p. 270</span></li>
+</ul>
+<p>When you send a request and expect a response, any of these can happen <span class="pg">p. 270</span>:</p>
+<ol>
+  <li><strong>Request lost:</strong> for example, someone unplugged a cable. <span class="pg">p. 270</span></li>
+  <li><strong>Request queued:</strong> it will arrive later, because the network or recipient is overloaded. <span class="pg">p. 270</span></li>
+  <li><strong>Remote node failed:</strong> it crashed or lost power. <span class="pg">p. 270</span></li>
+  <li><strong>Remote node paused:</strong> for example, a long GC pause. It will respond later. <span class="pg">p. 270</span></li>
+  <li><strong>Response lost:</strong> the request was processed, but a misconfigured switch dropped the reply. <span class="pg">p. 270</span></li>
+  <li><strong>Response delayed:</strong> processed, but the reply arrives later. <span class="pg">p. 270</span></li>
+</ol>
+
+<figure>
+  <!-- canvas 800x260. three panels, titles y26 at cx 135/400/665.
+       heads w90 h40 y44..84: (a) Client x15 cx60, Service x165 cx210; (b) 280/325, 430/475; (c) 545/590, 695/740.
+       lifelines y84..250. (a) req 60->135 @125 + X. (b) req 325->473 @125 (anim), service dead y140..250.
+       (c) req 590->738 @125, resp 740->668 @185 + X. "??? no reply" at y230 under each panel centre. -->
+  <svg viewBox="0 0 800 260" role="img" aria-label="Three indistinguishable reasons for a missing response">
+    <defs><marker id="c8a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <text class="ttl" x="135" y="26">(A) REQUEST LOST</text>
+    <text class="ttl" x="400" y="26">(B) NODE DOWN</text>
+    <text class="ttl" x="665" y="26">(C) RESPONSE LOST</text>
+    <rect class="box" x="15" y="44" width="90" height="40" rx="8"/><text class="lbl" x="60" y="69">Client</text>
+    <rect class="box" x="165" y="44" width="90" height="40" rx="8"/><text class="lbl" x="210" y="69">Service</text>
+    <rect class="box" x="280" y="44" width="90" height="40" rx="8"/><text class="lbl" x="325" y="69">Client</text>
+    <rect class="box o" x="430" y="44" width="90" height="40" rx="8"/><text class="lbl" x="475" y="69">Service</text>
+    <rect class="box" x="545" y="44" width="90" height="40" rx="8"/><text class="lbl" x="590" y="69">Client</text>
+    <rect class="box" x="695" y="44" width="90" height="40" rx="8"/><text class="lbl" x="740" y="69">Service</text>
+    <path class="life" d="M60 84 V250"/><path class="life" d="M210 84 V250"/>
+    <path class="life" d="M325 84 V250"/><path class="life" d="M475 84 V140"/><path class="life o" d="M475 140 V250"/>
+    <path class="life" d="M590 84 V250"/><path class="life" d="M740 84 V250"/>
+
+    <path class="w o" d="M60 125 H135"/><text class="sub o" x="146" y="130">✕</text>
+    <text class="sub" x="100" y="116">request</text>
+    <text class="sub o" x="135" y="230">??? no reply</text>
+
+    <path id="c8p1" class="w b" d="M325 125 H473" marker-end="url(#c8a1)"/><text class="sub" x="400" y="116">request</text>
+    <text class="sub o" x="400" y="175">crashed</text>
+    <text class="sub o" x="400" y="230">??? no reply</text>
+    <circle class="pulse" r="6"><animateMotion dur="1.8s" repeatCount="indefinite"><mpath href="#c8p1"/></animateMotion></circle>
+
+    <path class="w b" d="M590 125 H738" marker-end="url(#c8a1)"/><text class="sub" x="665" y="116">request</text>
+    <text class="sub b" x="665" y="150">processed</text>
+    <path class="w o" d="M740 185 H668"/><text class="sub o" x="658" y="190">✕</text>
+    <text class="sub" x="704" y="176">response</text>
+    <text class="sub o" x="665" y="230">??? no reply</text>
+  </svg>
+  <figcaption>Figure 1: From the client's side all three cases look the same: silence. In (c) the work was actually done, so a blind retry could do it twice (after book Fig. 8-1).</figcaption>
+</figure>
+<ul>
+  <li><strong>Indistinguishable failures:</strong> the only way to know a packet arrived is a reply, which can itself be lost or delayed. All you know is that no response has come <em>yet</em>. <span class="pg">p. 270</span></li>
+  <li><strong>The usual handling, a timeout:</strong> give up after a while and assume no reply is coming. <span class="pg">p. 271</span></li>
+</ul>
+<div class="trap"><strong>The ambiguous timeout:</strong> when a timeout fires you still don't know whether the remote node got the request. If it is still queued somewhere, it may be delivered after the sender has given up. <span class="pg">p. 271</span></div>
+
+<h3>Network faults in practice</h3>
+<ul>
+  <li><strong>Surprisingly common:</strong> studies and anecdotes show frequent network problems, even in datacenters run by one company. <span class="pg">p. 271</span></li>
+  <li><strong>12 faults a month:</strong> one medium-sized datacenter saw about 12 network faults per month. Half cut off a single machine and half an entire rack. <span class="pg">p. 271</span></li>
+  <li><strong>Redundancy helps less than hoped:</strong> redundant switches and load balancers don't guard against human error (misconfiguration), a major cause of outages. <span class="pg">p. 271</span></li>
+  <li><strong>Cloud glitches:</strong> public clouds such as EC2 are notorious for frequent transient network glitches. Private DCs can be more stable. <span class="pg">p. 271</span></li>
+  <li><strong>Switch upgrade:</strong> a problem during a switch software upgrade triggered a topology reconfiguration that delayed packets for over a minute. <span class="pg">p. 271</span></li>
+  <li><strong>One-way failures:</strong> a network interface dropped all inbound packets but sent outbound ones fine. A link working one way says nothing about the other way. <span class="pg">p. 271</span></li>
+  <li><strong>Network partition (netsplit):</strong> one part of the network cut off from the rest. The book says "network fault" to avoid confusion with storage partitions (shards). <span class="pg">p. 271</span></li>
+</ul>
+<div class="trap"><strong>The untested-fault-handling trap:</strong> if network-fault behaviour isn't defined and tested, a cluster may deadlock permanently even after the network recovers, or even delete all its data. <span class="pg">p. 272</span></div>
+<ul>
+  <li><strong>Handling ≠ tolerating:</strong> on a mostly reliable network, showing users an error during an outage can be fine. But you must know how the software reacts and make sure it recovers. <span class="pg">p. 272</span></li>
+  <li><strong>Chaos testing:</strong> trigger network problems on purpose and watch the response (Chaos Monkey). <span class="pg">p. 272</span></li>
+</ul>
+
+<h3>Detecting faults</h3>
+<ul>
+  <li><strong>Why detect:</strong> a load balancer must take dead nodes out of rotation, and single-leader replication must promote a follower when the leader dies. <span class="pg">p. 272</span></li>
+  <li><strong>Port closed:</strong> if the machine is reachable but nothing listens on the port, the OS replies with RST or FIN. If the node crashed mid-request, you still don't know how much it processed. <span class="pg">p. 272</span></li>
+  <li><strong>Process died, OS alive:</strong> a script can tell other nodes about the crash so one takes over without waiting for a timeout. HBase does this. <span class="pg">p. 272</span></li>
+  <li><strong>Switch management interface:</strong> query it for hardware link failures. That's impossible over the internet, in shared DCs, or when the network problem blocks the interface. <span class="pg">p. 272</span></li>
+  <li><strong>ICMP Destination Unreachable:</strong> a router may send it, but routers have no magic failure detection either. <span class="pg">p. 273</span></li>
+  <li><strong>End-to-end confirmation:</strong> a TCP ack doesn't mean the application handled the request. To be sure it succeeded, you need a positive response from the application. <span class="pg">p. 273</span></li>
+  <li><strong>General case:</strong> assume no response at all. Retry a few times (TCP does too), wait for a timeout, then declare the node dead. <span class="pg">p. 273</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s3">3. Timeouts, congestion and queueing</h2>
+<h3>Timeouts and unbounded delays</h3>
+<div class="tbl"><table>
+  <tr><th>Timeout</th><th>Upside</th><th>Downside</th></tr>
+  <tr><td>Long</td><td>Few false alarms</td><td>A long wait before a node is declared dead. Users wait or see errors meanwhile</td></tr>
+  <tr><td>Short</td><td>Faults detected quickly</td><td>A node that is only slow (load spike) is declared dead by mistake</td></tr>
+</table></div>
+<p class="note">Source: <span class="pg">p. 273</span>. There's no simple answer to the right length.</p>
+<div class="trap"><strong>The premature-death cascade:</strong> declaring a node dead moves its work to other nodes and the network. If the system is already overloaded, this makes things worse and can cascade until all nodes declare each other dead and everything stops. <span class="pg">p. 273</span></div>
+<ul>
+  <li><strong>The 2d + r thought experiment:</strong> if every packet were delivered within <em>d</em> or lost, and a healthy node always answered within <em>r</em>, then 2d + r would be a perfect timeout. <span class="pg">p. 273</span></li>
+  <li><strong>Reality:</strong> asynchronous networks have <em>unbounded delays</em>, and most servers can't guarantee a maximum handling time. <span class="pg">pp. 273–274</span></li>
+  <li><strong>Fast on average isn't enough:</strong> with a low timeout, one transient spike in round-trip times throws the system off balance. <span class="pg">p. 274</span></li>
+</ul>
+
+<h3>Network congestion and queueing</h3>
+<p>Like traffic jams on roads, most variability in packet delay comes from <strong>queueing</strong>. <span class="pg">p. 274</span></p>
+<figure>
+  <!-- canvas 800x230. boxes y80..140 (cy110) w130 at x 15,175,335,495,655 (cx 80,240,400,560,720).
+       arrows H between box edges at y110. other senders: V arrows x215,x265 from y30 to y78, label y22.
+       drop/resend loop: M240 142 V185 H80 V142, label y205. -->
+  <svg viewBox="0 0 800 230" role="img" aria-label="Where packets wait in queues">
+    <defs><marker id="c8a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <rect class="box o" x="15" y="80" width="130" height="60" rx="8"/><text class="lbl" x="80" y="106">Sender</text><text class="sub o" x="80" y="126">TCP flow ctl</text>
+    <rect class="box o" x="175" y="80" width="130" height="60" rx="8"/><text class="lbl" x="240" y="106">Switch</text><text class="sub o" x="240" y="126">output queue</text>
+    <rect class="box o" x="335" y="80" width="130" height="60" rx="8"/><text class="lbl" x="400" y="106">Hypervisor</text><text class="sub o" x="400" y="126">VM paused</text>
+    <rect class="box o" x="495" y="80" width="130" height="60" rx="8"/><text class="lbl" x="560" y="106">OS</text><text class="sub o" x="560" y="126">CPU run queue</text>
+    <rect class="box b" x="655" y="80" width="130" height="60" rx="8"/><text class="lbl" x="720" y="106">Application</text><text class="sub b" x="720" y="126">handles it</text>
+    <path class="w" d="M145 110 H173" marker-end="url(#c8a2)"/>
+    <path class="w" d="M305 110 H333" marker-end="url(#c8a2)"/>
+    <path class="w" d="M465 110 H493" marker-end="url(#c8a2)"/>
+    <path class="w" d="M625 110 H653" marker-end="url(#c8a2)"/>
+    <text class="sub" x="240" y="22">other senders</text>
+    <path class="w" d="M215 30 V78" marker-end="url(#c8a2)"/>
+    <path class="w" d="M265 30 V78" marker-end="url(#c8a2)"/>
+    <path class="w o" d="M240 142 V185 H80 V142" marker-end="url(#c8a2)"/>
+    <text class="sub o" x="160" y="205">dropped if full → TCP resend</text>
+  </svg>
+  <figcaption>Figure 2: Every orange box is a place a packet can wait. When several senders target one port, the switch queue fills and packets get dropped and resent even though the network is "working" (after book Fig. 8-2, extended with the other queues from p. 274).</figcaption>
+</figure>
+<ul>
+  <li><strong>Switch queue (congestion):</strong> packets from several nodes to one destination are fed onto its link one at a time. If the queue fills, packets are dropped and must be resent. <span class="pg">p. 274</span></li>
+  <li><strong>OS queue:</strong> if all CPU cores are busy, the OS queues the incoming request until the application is ready. That can take an arbitrary time. <span class="pg">p. 274</span></li>
+  <li><strong>VM pauses:</strong> a VM is often paused for tens of milliseconds while another VM uses the core. The monitor buffers its incoming data meanwhile. <span class="pg">p. 274</span></li>
+  <li><strong>TCP flow control:</strong> a sender limits its own rate to avoid overload, so data queues before it even enters the network. <span class="pg">p. 274</span></li>
+  <li><strong>TCP retransmission:</strong> lost packets are resent after a timeout. The application doesn't see the loss, but it sees the delay. <span class="pg">p. 274</span></li>
+  <li><strong>TCP vs UDP:</strong> UDP skips flow control and retransmission, so delays vary less (switch queues and scheduling still apply). It suits cases where late data is worthless, such as VoIP, which fills a lost packet's slot with silence. <span class="pg">p. 275</span></li>
+  <li><strong>Near capacity:</strong> spare capacity drains queues easily, but a highly utilized system builds long queues fast. <span class="pg">p. 275</span></li>
+  <li><strong>Noisy neighbours:</strong> in public clouds, links, switches, NICs and CPUs are shared. Batch jobs like MapReduce can saturate links, and you can't see or control other customers' use. <span class="pg">p. 275</span></li>
+</ul>
+<p class="flow">measure RTT distribution (long period, many machines) → consider app needs → pick detection delay vs false-timeout trade-off <span class="pg">p. 276</span></p>
+<ul>
+  <li><strong>Adaptive timeouts:</strong> better still, measure response times and jitter continuously and adjust automatically. The <em>Phi Accrual failure detector</em> (Akka, Cassandra) does this, and TCP retransmission timeouts work similarly. <span class="pg">p. 276</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s4">4. Synchronous vs asynchronous networks</h2>
+<ul>
+  <li><strong>The question:</strong> why not make the network reliable in hardware, with fixed maximum delay and no drops? <span class="pg">p. 276</span></li>
+  <li><strong>Telephone circuits:</strong> a call reserves fixed bandwidth along the whole route for its duration. ISDN runs 4,000 frames per second, and a call gets 16 bits per frame each way, so 16 bits every 250 µs. <span class="pg">p. 276</span></li>
+  <li><strong>Bounded delay:</strong> space is already reserved at each hop, so there's no queueing and the maximum end-to-end latency is fixed. Such a network is <em>synchronous</em>. <span class="pg">p. 276</span></li>
+</ul>
+<div class="tbl"><table>
+  <tr><th></th><th>Circuit-switched (telephone, ISDN)</th><th>Packet-switched (Ethernet, IP, TCP)</th></tr>
+  <tr><td>Bandwidth</td><td>Fixed block reserved, unusable by others while the circuit exists</td><td>Opportunistic: uses whatever is free. An idle TCP connection uses none</td></tr>
+  <tr><td>Delay</td><td>Bounded, no queueing</td><td>Unbounded, because of queueing</td></tr>
+  <tr><td>Suited to</td><td>Constant-rate audio/video calls</td><td>Bursty traffic: web pages, email, file transfers that should just finish fast</td></tr>
+  <tr class="hl"><td>Used in datacenters and internet</td><td>No</td><td>Yes. Design software for this</td></tr>
+</table></div>
+<p class="note">Source: <span class="pg">pp. 276–277</span></p>
+<ul>
+  <li><strong>Why not circuits for files:</strong> you'd have to guess a bandwidth. Too low wastes capacity and slows the transfer. Too high and the circuit can't be set up. TCP adapts its rate to what's available. <span class="pg">p. 277</span></li>
+  <li><strong>Hybrids:</strong> ATM tried both. InfiniBand uses link-layer end-to-end flow control but can still suffer link congestion. <span class="pg">p. 277</span></li>
+  <li><strong>QoS and admission control:</strong> packet prioritization plus sender rate-limiting can emulate circuits or give statistically bounded delay, but they aren't enabled in multitenant DCs, public clouds or the internet. <span class="pg">p. 277</span></li>
+  <li><strong>Conclusion:</strong> assume congestion, queueing and unbounded delay. There's no "correct" timeout, so find it experimentally. <span class="pg">pp. 277–278</span></li>
+</ul>
+
+<h3>Latency and resource utilization</h3>
+<ul>
+  <li><strong>Static partitioning:</strong> a wire carrying up to 10,000 calls gives each circuit a fixed slot, even when the other 9,999 slots are empty. <span class="pg">p. 278</span></li>
+  <li><strong>Dynamic sharing:</strong> the internet lets senders jostle for the wire packet by packet. It causes queueing but maximizes utilization, so each byte is cheaper. <span class="pg">p. 278</span></li>
+  <li><strong>Same for CPUs:</strong> threads sharing a core wait in the run queue for varying times, but the hardware is used better than with fixed cycle allocations. Better utilization also motivates VMs. <span class="pg">p. 278</span></li>
+  <li><strong>The trade-off:</strong> latency guarantees are possible with dedicated hardware and exclusive bandwidth, but cost more. Variable delay isn't a law of nature but a cost-benefit choice. <span class="pg">p. 278</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s5">5. Unreliable clocks</h2>
+<ul>
+  <li><strong>Durations vs points in time:</strong> "has this timed out?", the p99 response time and queries per second measure <em>durations</em>. Reminder send times, cache expiry and log timestamps are <em>points in time</em>. <span class="pg">pp. 278–279</span></li>
+  <li><strong>Why time is tricky:</strong> a message always arrives after it was sent, but variable delay means you don't know how much later, which makes ordering across machines hard. <span class="pg">p. 279</span></li>
+  <li><strong>Each machine has its own clock:</strong> usually a quartz oscillator, slightly fast or slow. NTP adjusts it from a group of servers, which in turn get time from more accurate sources like GPS. <span class="pg">p. 279</span></li>
+</ul>
+
+<h3>Monotonic vs time-of-day clocks</h3>
+<div class="tbl"><table>
+  <tr><th></th><th>Time-of-day (wall-clock)</th><th>Monotonic</th></tr>
+  <tr><td>Examples</td><td><code>clock_gettime(CLOCK_REALTIME)</code>, Java <code>System.currentTimeMillis()</code></td><td><code>clock_gettime(CLOCK_MONOTONIC)</code>, Java <code>System.nanoTime()</code></td></tr>
+  <tr><td>Value means</td><td>Seconds or ms since the epoch (1970-01-01 UTC), ignoring leap seconds</td><td>Arbitrary, for example ns since boot. Only differences are meaningful</td></tr>
+  <tr><td>Can jump back?</td><td>Yes: forcibly reset if far ahead of NTP</td><td>No, always moves forward. NTP may only <em>slew</em> its rate (up to 0.05% by default)</td></tr>
+  <tr><td>Compare across machines?</td><td>Ideally yes, if NTP-synced</td><td>No, values from different computers mean nothing together</td></tr>
+  <tr><td>Resolution</td><td>Historically coarse (10 ms steps on older Windows)</td><td>Usually µs or better</td></tr>
+  <tr class="hl"><td>Use for</td><td>Points in time</td><td>Durations: timeouts and response times. Fine in distributed systems</td></tr>
+</table></div>
+<p class="note">Source: <span class="pg">pp. 279–281</span></p>
+<ul>
+  <li><strong>Multi-socket caveat:</strong> each CPU may have its own unsynchronized timer. The OS tries to present a monotonic view, but take that guarantee with a pinch of salt. <span class="pg">p. 280</span></li>
+</ul>
+<div class="trap"><strong>Wall clock for elapsed time:</strong> time-of-day clocks can jump backwards and often ignore leap seconds, so subtracting two readings can give a wrong or even negative duration. <span class="pg">p. 280</span></div>
+
+<h3>Clock synchronization and accuracy</h3>
+<ul>
+  <li><strong>Quartz drift:</strong> it depends on temperature. Google assumes 200 ppm, which is 6 ms of drift if resynced every 30 s and 17 s if resynced once a day. <span class="pg">p. 281</span></li>
+  <li><strong>Forced resets:</strong> a clock too far from NTP may refuse to sync or be reset, so apps see time jump back or forward. <span class="pg">p. 281</span></li>
+  <li><strong>Firewalled from NTP:</strong> a node accidentally cut off from NTP can go unnoticed for a while. <span class="pg">p. 281</span></li>
+  <li><strong>Limited by network delay:</strong> about 35 ms minimum error syncing over the internet, with occasional spikes to around a second. Large delays can make the NTP client give up. <span class="pg">p. 281</span></li>
+  <li><strong>Wrong NTP servers:</strong> some report times off by hours. Clients query several and ignore outliers, but you're still trusting strangers on the internet. <span class="pg">p. 281</span></li>
+  <li><strong>Leap seconds:</strong> a minute can have 59 or 61 seconds, which has crashed many large systems. <em>Smearing</em> (spreading the adjustment over a day) may be the best fix. <span class="pg">pp. 281–282</span></li>
+  <li><strong>Virtual machines:</strong> the hardware clock is virtualized. When a VM is paused for tens of ms, its clock appears to jump forward. <span class="pg">p. 282</span></li>
+  <li><strong>Untrusted devices:</strong> on phones and embedded devices users may set the clock wildly wrong on purpose, for example to cheat timing limits in games. <span class="pg">p. 282</span></li>
+  <li><strong>High accuracy is possible but costly:</strong> MiFID II requires high-frequency trading funds to stay within 100 µs of UTC. That takes GPS receivers, the Precision Time Protocol, and careful deployment and monitoring. <span class="pg">p. 282</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s6">6. Relying on synchronized clocks</h2>
+<ul>
+  <li><strong>Hidden pitfalls:</strong> a day may not have exactly 86,400 seconds, wall clocks can go backwards, and two nodes can disagree a lot. <span class="pg">p. 282</span></li>
+  <li><strong>Treat clocks like networks:</strong> they usually work, but robust software must be prepared for incorrect ones. <span class="pg">p. 282</span></li>
+</ul>
+<div class="trap"><strong>The silent clock-drift trap:</strong> a bad CPU or network gets noticed fast, but a bad quartz or misconfigured NTP leaves everything looking fine while the clock drifts away. Software relying on it tends to lose data silently rather than crash. Monitor clock offsets on every machine, and remove nodes that drift too far. <span class="pg">pp. 282–283</span></div>
+
+<h3>Timestamps for ordering events</h3>
+<figure>
+  <!-- canvas 800x360. heads w136 y16..60 at x 12,172,332,492,652 (cx 80 A,240 N1,400 N2,560 N3,720 B).
+       100 A->N1 set x=1; 125 N1->A ok; 155 N1->N3 x=1 ts=42.004; 190 B->N3 increment; 215 N3->B ok;
+       250 N3->N2 x=2 ts=42.003 (orange); 285 N1->N2 x=1 ts=42.004; box at N2 y305..345. -->
+  <svg viewBox="0 0 800 360" role="img" aria-label="Last write wins drops a causally later write because of clock skew">
+    <defs><marker id="c8a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <rect class="box" x="12" y="16" width="136" height="44" rx="8"/><text class="lbl" x="80" y="43">Client A</text>
+    <rect class="box" x="172" y="16" width="136" height="44" rx="8"/><text class="lbl" x="240" y="43">Node 1</text>
+    <rect class="box o" x="332" y="16" width="136" height="44" rx="8"/><text class="lbl" x="400" y="43">Node 2</text>
+    <rect class="box" x="492" y="16" width="136" height="44" rx="8"/><text class="lbl" x="560" y="43">Node 3</text>
+    <rect class="box" x="652" y="16" width="136" height="44" rx="8"/><text class="lbl" x="720" y="43">Client B</text>
+    <path class="life" d="M80 60 V350"/><path class="life" d="M240 60 V350"/><path class="life" d="M400 60 V305"/>
+    <path class="life" d="M560 60 V350"/><path class="life" d="M720 60 V350"/>
+    <path class="w" d="M80 100 H238" marker-end="url(#c8a3)"/><text class="sub" x="160" y="92">set x = 1</text>
+    <path class="w" d="M240 125 H82" marker-end="url(#c8a3)"/><text class="sub" x="160" y="117">ok</text>
+    <path class="w" d="M240 155 H558" marker-end="url(#c8a3)"/><text class="sub" x="480" y="147">x=1, ts=42.004</text>
+    <path class="w" d="M720 190 H562" marker-end="url(#c8a3)"/><text class="sub" x="640" y="182">increment x</text>
+    <path class="w" d="M560 215 H718" marker-end="url(#c8a3)"/><text class="sub" x="640" y="207">ok</text>
+    <path class="w o" d="M560 250 H402" marker-end="url(#c8a3)"/><text class="sub o" x="480" y="242">x=2, ts=42.003</text>
+    <path class="w" d="M240 285 H398" marker-end="url(#c8a3)"/><text class="sub" x="320" y="277">x=1, ts=42.004</text>
+    <rect class="box o" x="330" y="305" width="140" height="40" rx="8"/><text class="lbl" x="400" y="330">drops x=2</text>
+  </svg>
+  <figcaption>Figure 3: B's increment happens after A's write, but node 3's clock is slightly behind node 1's (skew under 3 ms), so x=2 carries the <em>smaller</em> timestamp. Node 2 applies last-write-wins and silently loses the increment (after book Fig. 8-3).</figcaption>
+</figure>
+<ul>
+  <li><strong>The setup:</strong> multi-leader replication tags each write with the origin node's time-of-day clock. Even with skew under 3 ms (better than you'd expect in practice), the order comes out wrong. <span class="pg">p. 283</span></li>
+  <li><strong>Last write wins (LWW):</strong> widely used in multi-leader and leaderless databases such as Cassandra and Riak. Generating timestamps on the client doesn't fix it. <span class="pg">p. 284</span></li>
+</ul>
+<div class="trap"><strong>LWW with skewed clocks:</strong>
+  <ul>
+    <li><strong>Vanishing writes:</strong> a node with a lagging clock can't overwrite values from a fast-clock node until the skew has elapsed. Arbitrary data is dropped with no error reported. <span class="pg">p. 284</span></li>
+    <li><strong>No causality:</strong> LWW can't tell quick sequential writes from truly concurrent ones. You need version vectors. <span class="pg">p. 284</span></li>
+    <li><strong>Equal timestamps:</strong> with millisecond resolution two nodes can produce the same timestamp. A random tiebreaker resolves it, but can also violate causality. <span class="pg">p. 284</span></li>
+  </ul>
+</div>
+<ul>
+  <li><strong>Arrives before it was sent:</strong> even with tight NTP, a packet sent at 100 ms on the sender's clock can arrive at 99 ms on the receiver's. <span class="pg">p. 284</span></li>
+  <li><strong>NTP can't fix it:</strong> NTP accuracy is limited by round-trip time, and correct ordering would need a clock much more accurate than the network delay being measured. <span class="pg">p. 284</span></li>
+  <li><strong>Logical clocks:</strong> incrementing counters that capture only relative order, not time of day. They're the safer choice for ordering. Ordinary clocks are called <em>physical</em> clocks. <span class="pg">p. 284</span></li>
+</ul>
+
+<h3>Clock readings have a confidence interval</h3>
+<ul>
+  <li><strong>Resolution ≠ accuracy:</strong> you may read µs or ns, but quartz drift is easily several ms even with a LAN NTP sync every minute. Over the public internet, expect tens of ms, spiking past 100 ms under congestion. <span class="pg">p. 285</span></li>
+  <li><strong>Think in ranges:</strong> for example, 95% confident the time is between 10.3 and 10.5 s past the minute. If you only know ±100 ms, the µs digits are noise. <span class="pg">p. 285</span></li>
+  <li><strong>Computing the bound:</strong> with GPS or an atomic clock attached, the manufacturer reports the error. Syncing from a server, it's roughly drift since the last sync + the server's uncertainty + the round-trip time. <span class="pg">p. 285</span></li>
+  <li><strong>Usually hidden:</strong> <code>clock_gettime()</code> won't say whether its error is 5 ms or 5 years. <span class="pg">p. 285</span></li>
+  <li><strong>TrueTime (Spanner):</strong> returns <code>[earliest, latest]</code>. The width grows with the time since the last sync to an accurate source. <span class="pg">p. 285</span></li>
+</ul>
+
+<h3>Synchronized clocks for global snapshots</h3>
+<ul>
+  <li><strong>Snapshot isolation needs monotonic transaction IDs:</strong> writes with a later ID than the snapshot are invisible to it. On one node a counter is enough. <span class="pg">pp. 285–286</span></li>
+  <li><strong>Distributed IDs are hard:</strong> a global ID must reflect causality (if B reads A's write, B's ID must be higher). Generating it needs coordination, which becomes a bottleneck with many small transactions. <span class="pg">p. 286</span></li>
+  <li><strong>Snowflake-style generators:</strong> they hand out ID blocks to nodes, giving roughly increasing IDs, but they usually can't guarantee ordering consistent with causality. <span class="pg">p. 286</span></li>
+  <li><strong>Timestamps as IDs?</strong> They'd work if sync were good enough. The problem is uncertainty. <span class="pg">p. 286</span></li>
+</ul>
+<figure>
+  <!-- canvas 800x250. row1 (no overlap): A rect x80..260 y40..74, B x330..510; tick labels y92 at x80/260; verdict x650 y62.
+       row2 (overlap): A x80..300 y100..134, B x240..460 y145..179; verdict x650 y145.
+       time axis y210 x40..750, label x775. footer y238. -->
+  <svg viewBox="0 0 800 250" role="img" aria-label="Confidence intervals: non-overlapping intervals give a definite order">
+    <defs><marker id="c8a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <rect class="box b" x="80" y="40" width="180" height="34" rx="6"/><text class="lbl" x="170" y="63">A</text>
+    <rect class="box b" x="330" y="40" width="180" height="34" rx="6"/><text class="lbl" x="420" y="63">B</text>
+    <text class="sub" x="80" y="92">earliest</text><text class="sub" x="260" y="92">latest</text>
+    <text class="sub b" x="650" y="62">no overlap: B after A</text>
+    <rect class="box o" x="80" y="100" width="220" height="34" rx="6"/><text class="lbl" x="190" y="123">A</text>
+    <rect class="box o" x="240" y="145" width="220" height="34" rx="6"/><text class="lbl" x="350" y="168">B</text>
+    <text class="sub o" x="650" y="145">overlap: order unknown</text>
+    <path class="w" d="M40 210 H750" marker-end="url(#c8a4)"/><text class="sub" x="775" y="214">time</text>
+    <text class="sub" x="400" y="238">Spanner waits out the interval, then commits</text>
+  </svg>
+  <figcaption>Figure 4: A clock reading is an interval. Only when two intervals don't overlap is the order certain. Spanner waits for the interval's length before committing, so later readers can't overlap it (based on pp. 285–286. The book has no figure for this).</figcaption>
+</figure>
+<p class="flow">read-write txn gets TrueTime interval → wait for interval length (commit wait) → commit → any later reader's interval can't overlap <span class="pg">p. 286</span></p>
+<ul>
+  <li><strong>Keeping the wait short:</strong> Google puts a GPS receiver or atomic clock in each datacenter, which keeps clocks within about 7 ms. <span class="pg">p. 286</span></li>
+  <li><strong>Status:</strong> clock-based transaction semantics is active research and, at the time of writing, not in mainstream databases outside Google. <span class="pg">p. 286</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s7">7. Process pauses</h2>
+<ul>
+  <li><strong>The leader-lease setup:</strong> a single leader per partition holds a <em>lease</em>, a lock with a timeout. It must renew before expiry, and if it fails, another node takes over when the lease expires. <span class="pg">p. 287</span></li>
+</ul>
+<p class="flow">loop: get request → if lease has &lt; 10 s left, renew → if lease valid, process(request) <span class="pg">p. 287</span></p>
+<div class="trap"><strong>Problem 1, lease expiry on a remote clock:</strong> the expiry time is set by another machine (say, now + 30 s) and compared with the local wall clock. A skew of a few seconds breaks it. <span class="pg">p. 287</span></div>
+<div class="trap"><strong>Process pauses with leases:</strong> even with a monotonic clock, the code assumes little time passes between checking validity and processing. If the thread stops for 15 s right after <code>lease.isValid()</code>, the lease has expired and another node leads, but this thread processes the request anyway and only notices on the next loop. <span class="pg">pp. 287–288</span></div>
+
+<h3>Why a thread can stop for a long time</h3>
+<div class="tbl"><table>
+  <tr><th>Cause</th><th>Detail</th></tr>
+  <tr><td>Stop-the-world GC</td><td>JVM pauses have lasted several minutes. Even "concurrent" collectors like CMS stop the world sometimes. Tuning helps, but assume the worst</td></tr>
+  <tr><td>VM suspend / live migration</td><td>All processes paused and memory saved, for an arbitrary time. Migration pause length depends on the memory write rate</td></tr>
+  <tr><td>Laptop lid closed</td><td>End-user devices suspend arbitrarily</td></tr>
+  <tr><td>Context switch / steal time</td><td>OS or hypervisor runs something else. Under heavy load the queue can be long</td></tr>
+  <tr><td>Synchronous disk I/O</td><td>Includes surprise I/O like Java lazy class loading. Network disks (EBS) add network variability. I/O and GC pauses can combine</td></tr>
+  <tr><td>Swapping / paging</td><td>A memory access page-faults to disk. Under pressure the OS can end up <em>thrashing</em>, so servers often disable paging</td></tr>
+  <tr><td>SIGSTOP</td><td>Ctrl+Z, or an operator sending it by accident, until SIGCONT</td></tr>
+</table></div>
+<p class="note">Source: <span class="pg">pp. 288–289</span></p>
+<ul>
+  <li><strong>Like thread-safety, but harder:</strong> you can't assume anything about timing. Single-machine tools (mutexes, semaphores, atomic counters) don't translate, because there's no shared memory. <span class="pg">p. 289</span></li>
+  <li><strong>The node's view:</strong> it must assume it can be paused anywhere, even mid-function. The world moves on and may declare it dead, and when it resumes it doesn't notice until it checks a clock. <span class="pg">p. 289</span></li>
+</ul>
+
+<h3>Response time guarantees</h3>
+<ul>
+  <li><strong>Hard real-time systems:</strong> aircraft, rockets, robots and cars must respond by a deadline or the whole system may fail. You don't want an airbag delayed by a GC pause. <span class="pg">pp. 289–290</span></li>
+  <li><strong>What it takes:</strong> an RTOS with guaranteed CPU allocation, libraries that document worst-case execution times, restricted dynamic allocation (real-time GCs exist), and a lot of testing. <span class="pg">p. 290</span></li>
+  <li><strong>Cost:</strong> very expensive, and it limits languages and tools, so it's mostly used in safety-critical embedded devices. <span class="pg">p. 290</span></li>
+  <li><strong>Real-time ≠ high performance:</strong> it may even mean lower throughput, since timeliness comes first. <span class="pg">p. 290</span></li>
+  <li><strong>Servers:</strong> real-time is usually not economical, so server systems must live with pauses and clock instability. <span class="pg">p. 290</span></li>
+</ul>
+
+<h3>Limiting the impact of garbage collection</h3>
+<p class="flow">runtime warns GC is due → stop routing new requests to node → drain in-flight requests → GC with nothing in progress → rejoin <span class="pg">pp. 290–291</span></p>
+<ul>
+  <li><strong>GC as planned outage:</strong> other nodes serve clients during the pause. This hides GC from clients and cuts high-percentile latency. It's used in some latency-sensitive trading systems. <span class="pg">pp. 290–291</span></li>
+  <li><strong>Short-lived objects + restarts:</strong> only GC fast-to-collect young objects, and restart processes before long-lived ones need a full GC. Restart one node at a time, shifting traffic away first, like a rolling upgrade. <span class="pg">p. 291</span></li>
+  <li><strong>Limits:</strong> these reduce the impact of GC pauses but can't fully prevent them. <span class="pg">p. 291</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s8">8. Knowledge, truth and lies</h2>
+<ul>
+  <li><strong>A node can't know for sure:</strong> it only guesses from messages it receives or doesn't receive. Network problems and node problems can't reliably be told apart. <span class="pg">p. 291</span></li>
+  <li><strong>System model:</strong> state your assumptions about behaviour, design to meet them, and prove algorithms correct within that model. Reliable behaviour is possible even on weak guarantees. <span class="pg">p. 291</span></li>
+</ul>
+
+<h3>The truth is defined by the majority</h3>
+<ul>
+  <li><strong>Asymmetric fault:</strong> a node receives everything but its outgoing messages are lost. Others time out and declare it dead while it protests that it's alive, unheard. <span class="pg">p. 292</span></li>
+  <li><strong>Aware but helpless:</strong> the node may notice missing acks and realize the network is faulty, but it still can't stop being declared dead. <span class="pg">p. 292</span></li>
+  <li><strong>GC zombie:</strong> a one-minute stop-the-world pause gets the node declared dead. It then resumes as if nothing happened, unaware a minute has passed. <span class="pg">p. 292</span></li>
+  <li><strong>Moral:</strong> a node can't trust its own judgment, and the system can't depend on any single node. <span class="pg">p. 292</span></li>
+  <li><strong>Quorum decisions:</strong> a majority decides (2 of 3, 3 of 5), including who is dead. The individual node must accept it and step down. <span class="pg">p. 292</span></li>
+  <li><strong>Why majority:</strong> it tolerates failures (1 of 3, 2 of 5) and stays safe because two conflicting majorities can't exist at the same time. More in Ch. 9. <span class="pg">pp. 292–293</span></li>
+</ul>
+
+<h3>The leader and the lock</h3>
+<ul>
+  <li><strong>Only one of something:</strong> one leader per partition (to avoid split brain), one lock holder per resource, one owner per username. <span class="pg">p. 293</span></li>
+  <li><strong>"The chosen one" may be wrong:</strong> a node that believes it is leader may already have been declared dead and replaced, after a network interruption or GC pause. If others believe its messages, the system misbehaves. <span class="pg">p. 293</span></li>
+</ul>
+<figure>
+  <!-- canvas 800x385. heads w150 y16..60 x 25,225,425,625 (cx 100 C1, 300 Lock, 500 Storage, 700 C2).
+       95 C1->L get lease; 120 L->C1 ok; C1 paused life.o y140..290 (label x150 y215); "lease expired" x400 y160;
+       195 C2->L get lease; 220 L->C2 ok; 250 C2->S write (blue); 275 S->C2 ok; 310 C1->S write (orange); box S y330..368. -->
+  <svg viewBox="0 0 800 385" role="img" aria-label="A paused client writes with an expired lease and corrupts storage">
+    <defs><marker id="c8a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <rect class="box o" x="25" y="16" width="150" height="44" rx="8"/><text class="lbl" x="100" y="43">Client 1</text>
+    <rect class="box" x="225" y="16" width="150" height="44" rx="8"/><text class="lbl" x="300" y="43">Lock service</text>
+    <rect class="box" x="425" y="16" width="150" height="44" rx="8"/><text class="lbl" x="500" y="43">Storage</text>
+    <rect class="box" x="625" y="16" width="150" height="44" rx="8"/><text class="lbl" x="700" y="43">Client 2</text>
+    <path class="life" d="M100 60 V375"/><path class="life o" d="M100 140 V290"/>
+    <path class="life" d="M300 60 V375"/><path class="life" d="M500 60 V330"/><path class="life" d="M700 60 V375"/>
+    <path class="w" d="M100 95 H298" marker-end="url(#c8a5)"/><text class="sub" x="200" y="87">get lease</text>
+    <path class="w" d="M300 120 H102" marker-end="url(#c8a5)"/><text class="sub" x="200" y="112">ok</text>
+    <text class="sub o" x="150" y="215">GC pause</text>
+    <text class="sub o" x="400" y="160">lease expired</text>
+    <path class="w" d="M700 195 H302" marker-end="url(#c8a5)"/><text class="sub" x="600" y="187">get lease</text>
+    <path class="w" d="M300 220 H698" marker-end="url(#c8a5)"/><text class="sub" x="600" y="212">ok</text>
+    <path class="w b" d="M700 250 H502" marker-end="url(#c8a5)"/><text class="sub b" x="600" y="242">write</text>
+    <path class="w b" d="M500 275 H698" marker-end="url(#c8a5)"/><text class="sub b" x="600" y="267">ok</text>
+    <path class="w o" d="M100 310 H498" marker-end="url(#c8a5)"/><text class="sub o" x="200" y="302">write (stale lease)</text>
+    <rect class="box o" x="425" y="330" width="150" height="38" rx="8"/><text class="lbl" x="500" y="354">corrupted!</text>
+  </svg>
+  <figcaption>Figure 5: Client 1 pauses while holding the lease, the lease expires, and client 2 takes it and writes. Client 1 wakes up still believing it holds the lease, writes too, and the file is corrupted. HBase really had this bug (after book Fig. 8-4).</figcaption>
+</figure>
+<div class="trap"><strong>The zombie leaseholder:</strong> a client whose lease expired during a pause keeps acting as the lock holder. The bug isn't theoretical: HBase used to have it. <span class="pg">p. 293</span></div>
+
+<h3>Fencing tokens</h3>
+<ul>
+  <li><strong>Goal:</strong> a node wrongly believing it's "the chosen one" mustn't be able to disrupt the system. <span class="pg">p. 294</span></li>
+  <li><strong>Fencing token:</strong> every time the lock service grants a lock or lease, it also returns a number that increases with each grant. Every write to storage must carry the current token. <span class="pg">p. 294</span></li>
+</ul>
+<figure>
+  <!-- canvas 800x400. same lanes as fig 5. 120 ok token 33; GC y140..290; 220 ok token 34; 250 write token 34 (blue);
+       275 ok; "max token: 34" x560 y298; 310 C1->S write token 33 (orange); 345 S->C1 rejected (blue, anim). lifelines to 390. -->
+  <svg viewBox="0 0 800 400" role="img" aria-label="Storage rejects a write carrying an old fencing token">
+    <defs><marker id="c8a6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <rect class="box o" x="25" y="16" width="150" height="44" rx="8"/><text class="lbl" x="100" y="43">Client 1</text>
+    <rect class="box" x="225" y="16" width="150" height="44" rx="8"/><text class="lbl" x="300" y="43">Lock service</text>
+    <rect class="box b" x="425" y="16" width="150" height="44" rx="8"/><text class="lbl" x="500" y="43">Storage</text>
+    <rect class="box" x="625" y="16" width="150" height="44" rx="8"/><text class="lbl" x="700" y="43">Client 2</text>
+    <path class="life" d="M100 60 V390"/><path class="life o" d="M100 140 V290"/>
+    <path class="life" d="M300 60 V390"/><path class="life" d="M500 60 V390"/><path class="life" d="M700 60 V390"/>
+    <path class="w" d="M100 95 H298" marker-end="url(#c8a6)"/><text class="sub" x="200" y="87">get lease</text>
+    <path class="w" d="M300 120 H102" marker-end="url(#c8a6)"/><text class="sub" x="200" y="112">ok, token 33</text>
+    <text class="sub o" x="150" y="215">GC pause</text>
+    <text class="sub o" x="400" y="160">lease expired</text>
+    <path class="w" d="M700 195 H302" marker-end="url(#c8a6)"/><text class="sub" x="600" y="187">get lease</text>
+    <path class="w" d="M300 220 H698" marker-end="url(#c8a6)"/><text class="sub" x="600" y="212">ok, token 34</text>
+    <path class="w b" d="M700 250 H502" marker-end="url(#c8a6)"/><text class="sub b" x="600" y="242">write, token 34</text>
+    <path class="w b" d="M500 275 H698" marker-end="url(#c8a6)"/><text class="sub b" x="600" y="267">ok</text>
+    <text class="sub b" x="560" y="298">max token: 34</text>
+    <path class="w o" d="M100 310 H498" marker-end="url(#c8a6)"/><text class="sub o" x="200" y="302">write, token 33</text>
+    <path id="c8p6" class="w b" d="M500 345 H102" marker-end="url(#c8a6)"/><text class="sub b" x="200" y="337">rejected: 33 &lt; 34</text>
+    <circle class="pulse" r="6"><animateMotion dur="1.8s" repeatCount="indefinite"><mpath href="#c8p6"/></animateMotion></circle>
+  </svg>
+  <figcaption>Figure 6: Same pause as Figure 5, but now each lease comes with an increasing token. Storage remembers it has seen 34, so the zombie's write with 33 is rejected and the data stays safe (after book Fig. 8-5).</figcaption>
+</figure>
+<p class="flow">lock grant → token n (strictly increasing) → client sends token with every write → storage keeps the highest token seen → rejects any write with a lower token <span class="pg">pp. 294–295</span></p>
+<ul>
+  <li><strong>ZooKeeper:</strong> the transaction ID <code>zxid</code> or the node version <code>cversion</code> work as fencing tokens, because both increase monotonically. <span class="pg">p. 295</span></li>
+  <li><strong>The resource must check:</strong> it's not enough for clients to check their own lock status. For storage without token support you may work around it, for example by putting the token in the filename. <span class="pg">p. 295</span></li>
+  <li><strong>Server-side checking is a feature:</strong> clients are often run by people with different priorities, so a service should protect itself from accidentally abusive clients. <span class="pg">p. 295</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s9">9. Byzantine faults</h2>
+<ul>
+  <li><strong>Fencing assumes honesty:</strong> it stops nodes that are wrong by accident, but a malicious node could just send a fake token. <span class="pg">p. 295</span></li>
+  <li><strong>Book's assumption, unreliable but honest:</strong> nodes may be slow, silent or out of date, but if they respond, they follow the protocol as best they know. <span class="pg">p. 295</span></li>
+  <li><strong>Byzantine fault:</strong> a node sends arbitrary, faulty or untrue messages, for example claiming to have received a message it never got. <span class="pg">p. 295</span></li>
+  <li><strong>Byzantine Generals Problem:</strong> reaching consensus when some participants lie. It generalizes the Two Generals Problem (agreeing on a plan through messengers that may be delayed or captured). Among <em>n</em> generals some are unknown traitors sending false messages. <span class="pg">pp. 295–296</span></li>
+  <li><strong>Name origin:</strong> "byzantine" in the sense of overly complicated and devious. Lamport picked a nationality unlikely to offend, after "Albanian Generals" was judged a bad idea. <span class="pg">p. 296</span></li>
+  <li><strong>Byzantine fault tolerant:</strong> keeps working correctly even when some nodes break the protocol or attackers interfere with the network. <span class="pg">p. 296</span></li>
+  <li><strong>Where it matters, aerospace:</strong> radiation can corrupt memory or registers, and a failure could crash an aircraft or hit the International Space Station. <span class="pg">p. 296</span></li>
+  <li><strong>Where it matters, mutually untrusting organizations:</strong> participants may cheat. Bitcoin's blockchain lets parties agree on transactions with no central authority. <span class="pg">pp. 296–297</span></li>
+  <li><strong>Usually not needed here:</strong> your organization controls the datacenter nodes and radiation is low. BFT protocols are complicated and embedded BFT relies on hardware support, so the cost is impractical for most server-side systems. <span class="pg">p. 297</span></li>
+</ul>
+<div class="trap"><strong>BFT won't save you from bugs:</strong> most BFT algorithms need a supermajority of more than two thirds of nodes working (with 4 nodes, at most 1 faulty). The same buggy software on every node defeats this. You'd need four independent implementations and hope a bug appears in only one. <span class="pg">p. 297</span></div>
+<div class="trap"><strong>BFT won't stop attackers:</strong> an attacker who compromises one node can probably compromise all of them, since they run the same software. Authentication, access control, encryption and firewalls remain the main defence. <span class="pg">p. 297</span></div>
+
+<h3>Weak forms of lying</h3>
+<ul>
+  <li><strong>Pragmatic protection:</strong> guard against invalid messages from hardware faults, bugs and misconfiguration. It isn't full BFT (it won't stop a determined adversary), but it's cheap. <span class="pg">p. 297</span></li>
+  <li><strong>Application checksums:</strong> corrupted packets usually fail TCP/UDP checksums, but some slip through. Application-level checksums catch them. <span class="pg">p. 297</span></li>
+  <li><strong>Sanitize input:</strong> public apps must range-check values and limit string sizes to prevent memory-exhaustion DoS. Internal services should still sanity-check, for example when parsing protocols. <span class="pg">pp. 297–298</span></li>
+  <li><strong>Multiple NTP servers:</strong> the client queries all of them, estimates their errors and checks that a majority agree. A wrong server is excluded as an outlier. <span class="pg">p. 298</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s10">10. System model and reality</h2>
+<ul>
+  <li><strong>Why formalize:</strong> algorithms shouldn't depend on specific hardware and software details. A <em>system model</em> is an abstraction of what an algorithm may assume. <span class="pg">p. 298</span></li>
+</ul>
+<div class="tbl"><table>
+  <tr><th>Timing model</th><th>Assumes</th><th>Realistic?</th></tr>
+  <tr><td>Synchronous</td><td>Network delay, pauses and clock error all have a known fixed upper bound (not zero)</td><td>No: unbounded delays and pauses do happen</td></tr>
+  <tr class="hl"><td>Partially synchronous ★</td><td>Behaves synchronously most of the time but sometimes exceeds the bounds arbitrarily</td><td>Yes, for many systems</td></tr>
+  <tr><td>Asynchronous</td><td>No timing assumptions at all, not even a clock, so no timeouts</td><td>Possible for some algorithms, but very restrictive</td></tr>
+</table></div>
+<p class="note">Source: <span class="pg">pp. 298–299</span></p>
+<div class="tbl"><table>
+  <tr><th>Node-failure model</th><th>Assumes</th></tr>
+  <tr><td>Crash-stop</td><td>A node fails only by crashing, and never comes back</td></tr>
+  <tr class="hl"><td>Crash-recovery ★</td><td>Nodes crash and may come back after an unknown time. Stable storage survives crashes. In-memory state is lost</td></tr>
+  <tr><td>Byzantine (arbitrary)</td><td>Nodes may do anything, including deceiving others</td></tr>
+</table></div>
+<p class="note">Source: <span class="pg">p. 299</span>. The most useful model for real systems is <strong>partially synchronous + crash-recovery</strong>. <span class="pg">p. 299</span></p>
+
+<h3>Correctness of an algorithm</h3>
+<ul>
+  <li><strong>Properties define correctness:</strong> like "each element is smaller than the one to its right" defining a sorted list. <span class="pg">p. 299</span></li>
+  <li><strong>Fencing-token properties:</strong> <em>uniqueness</em> (no two requests get the same token), <em>monotonic sequence</em> (if x finished before y began, t<sub>x</sub> &lt; t<sub>y</sub>), and <em>availability</em> (a node that requests a token and doesn't crash eventually gets one). <span class="pg">pp. 299–300</span></li>
+  <li><strong>Correct in a model:</strong> the properties hold in every situation the model allows. But if all nodes crash, nothing can make progress. <span class="pg">p. 300</span></li>
+</ul>
+
+<h3>Safety and liveness</h3>
+<div class="tbl"><table>
+  <tr><th></th><th>Safety</th><th>Liveness</th></tr>
+  <tr><td>Informally</td><td>Nothing bad happens</td><td>Something good eventually happens (often contains "eventually")</td></tr>
+  <tr><td>When violated</td><td>You can point to the moment it broke, and the damage can't be undone</td><td>May not hold now, but could still be satisfied later</td></tr>
+  <tr><td>Fencing example</td><td>Uniqueness, monotonic sequence</td><td>Availability. Eventual consistency is also a liveness property</td></tr>
+  <tr class="hl"><td>Requirement</td><td>Must <em>always</em> hold, even if all nodes crash or the network fails</td><td>Caveats allowed, for example only if a majority is up and the network eventually recovers</td></tr>
+</table></div>
+<p class="note">Source: <span class="pg">pp. 300–301</span>. The partially synchronous model requires the system to eventually return to a synchronous state, meaning interruptions last a finite time. <span class="pg">p. 301</span></p>
+
+<h3>Mapping system models to the real world</h3>
+<ul>
+  <li><strong>Models simplify:</strong> reality comes back when you implement. <span class="pg">p. 301</span></li>
+  <li><strong>Stable storage isn't always stable:</strong> disks get corrupted or wiped, and a firmware bug once made a server fail to recognize its attached drives on reboot. <span class="pg">p. 301</span></li>
+  <li><strong>New model, harder reasoning:</strong> you could assume storage <em>mostly</em> survives, but that model is harder to reason about. <span class="pg">p. 301</span></li>
+  <li><strong>Handle the "impossible":</strong> real code may still need a path for what the model ruled out, even if it just prints an apology, exits and lets a human clean up. The book calls this the difference between computer science and software engineering. <span class="pg">p. 301</span></li>
+  <li><strong>Models are still valuable:</strong> they reduce reality to a manageable set of faults, and proofs show properties always hold within the model. <span class="pg">p. 301</span></li>
+  <li><strong>Proof ≠ correct implementation:</strong> but analysis finds problems that might stay hidden until unusual timing exposes them. Theory and empirical testing matter equally. <span class="pg">pp. 301–302</span></li>
+</ul>
+<div class="trap"><strong>Stable-storage amnesia:</strong> quorum algorithms assume a node remembers data it claims to store. A node that forgets after a crash breaks the quorum condition and the algorithm's correctness. <span class="pg">p. 301</span></div>
+
+<!-- ============================================================ -->
+<h2 id="s11">11. Summary: living with partial failure</h2>
+<ul>
+  <li><strong>Three core problems:</strong> packets and replies may be lost or delayed, clocks are out of sync and can jump, and processes can pause, be declared dead and resume unaware. Together these are partial failures. <span class="pg">p. 302</span></li>
+  <li><strong>Detection is hard:</strong> most systems rely on timeouts, which can't separate node from network failure and sometimes falsely suspect a crash. <span class="pg">p. 302</span></li>
+  <li><strong>Limping nodes:</strong> a degraded node can be harder to handle than a dead one. A driver bug once dropped a Gigabit NIC to 1 kilobit/s. <span class="pg">p. 302</span></li>
+  <li><strong>No shared anything:</strong> no global variable, shared memory or common knowledge. Nodes can't even agree on the time, so big decisions need a majority quorum. <span class="pg">p. 302</span></li>
+  <li><strong>Avoid if you can:</strong> if the job fits on one machine, keep it there. But fault tolerance and low latency (data near users) need more than one node. <span class="pg">p. 303</span></li>
+  <li><strong>Unreliability is a choice:</strong> hard real-time and bounded delay are possible but expensive and lower utilization. Most non-safety-critical systems choose cheap and unreliable. <span class="pg">p. 303</span></li>
+  <li><strong>vs supercomputers:</strong> distributed systems can in theory run forever, handling faults per node. A bad config rolled out to every node will still take them down. <span class="pg">p. 303</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s12">12. Key terminology</h2>
+<dl class="terms">
+  <dt>Partial failure <span class="pg">p. 267</span></dt><dd>Some parts of the system broken in unpredictable ways while others work. Nondeterministic.</dd>
+  <dt>Shared-nothing <span class="pg">p. 269</span></dt><dd>Machines with their own memory and disk, talking only over the network.</dd>
+  <dt>Asynchronous packet network <span class="pg">p. 270</span></dt><dd>No guarantee when, or whether, a packet arrives.</dd>
+  <dt>Network partition / network fault <span class="pg">p. 271</span></dt><dd>Part of the network cut off from the rest.</dd>
+  <dt>Unbounded delay <span class="pg">p. 273</span></dt><dd>No upper limit on how long a packet or request may take.</dd>
+  <dt>Network congestion <span class="pg">p. 274</span></dt><dd>Packets waiting for a slot on a busy link. Full queues drop packets.</dd>
+  <dt>Phi Accrual failure detector <span class="pg">p. 276</span></dt><dd>Adjusts timeouts automatically from observed response-time distribution and jitter.</dd>
+  <dt>Circuit switching / bounded delay <span class="pg">p. 276</span></dt><dd>Reserved bandwidth along the route, so there's no queueing and latency is fixed.</dd>
+  <dt>Time-of-day clock <span class="pg">p. 279</span></dt><dd>Wall-clock time since the epoch. NTP-synced, can jump backwards.</dd>
+  <dt>Monotonic clock <span class="pg">p. 280</span></dt><dd>Always moves forward. Only differences are meaningful, so use it for durations.</dd>
+  <dt>Clock drift / slewing / smearing <span class="pg">pp. 280–282</span></dt><dd>Quartz running fast or slow, NTP adjusting the rate, and spreading a leap second over a day.</dd>
+  <dt>Last write wins (LWW) <span class="pg">p. 284</span></dt><dd>Keep the value with the highest timestamp. Clock skew makes it silently drop writes.</dd>
+  <dt>Logical vs physical clock <span class="pg">p. 284</span></dt><dd>Counters capturing order, versus quartz-based clocks measuring time.</dd>
+  <dt>Confidence interval / TrueTime <span class="pg">p. 285</span></dt><dd>A clock reading as [earliest, latest]. Spanner's API exposes it.</dd>
+  <dt>Lease <span class="pg">p. 287</span></dt><dd>A lock with a timeout that must be renewed.</dd>
+  <dt>Stop-the-world GC / steal time / thrashing <span class="pg">pp. 288–289</span></dt><dd>Causes of process pauses.</dd>
+  <dt>Hard real-time <span class="pg">p. 290</span></dt><dd>Software that must meet specified deadlines in all circumstances.</dd>
+  <dt>Quorum <span class="pg">p. 292</span></dt><dd>Decisions made by a majority of nodes.</dd>
+  <dt>Fencing token <span class="pg">p. 294</span></dt><dd>An increasing number issued with each lock grant. The resource rejects older tokens.</dd>
+  <dt>Byzantine fault / BFT <span class="pg">pp. 295–296</span></dt><dd>Nodes sending untrue messages, and a system that tolerates them.</dd>
+  <dt>System model <span class="pg">p. 298</span></dt><dd>Formal assumptions about timing (sync / partially sync / async) and node faults (crash-stop / crash-recovery / Byzantine).</dd>
+  <dt>Safety / liveness <span class="pg">p. 300</span></dt><dd>Nothing bad ever happens, versus something good eventually happens.</dd>
+</dl>
+
+<!-- ============================================================ -->
+<h2 id="s13">13. Self-check</h2>
+<details><summary>Why do supercomputers turn partial failures into total failures, and why can't internet services do the same?</summary>HPC jobs checkpoint and can stop and restart cheaply. Online services must stay available, and with thousands of commodity nodes something is always broken. <span class="pg">pp. 267–268</span></details>
+<details><summary>You send a request and hear nothing. List what might have happened.</summary>Request lost, request queued, remote node crashed, remote node paused, response lost, or response delayed. You can't tell which. <span class="pg">p. 270</span></details>
+<details><summary>Why is a TCP acknowledgement not proof that your request succeeded?</summary>The application may crash before handling the delivered data. Only a positive response from the application confirms success. <span class="pg">p. 273</span></details>
+<details><summary>Why can a too-short timeout make an overloaded system worse?</summary>Falsely declaring nodes dead moves their load onto others, which can cascade until every node declares the others dead. <span class="pg">p. 273</span></details>
+<details><summary>Why do datacenter networks have unbounded delay when telephone networks don't?</summary>They're packet-switched and optimized for bursty traffic, so packets queue. Circuits reserve fixed bandwidth, so there's no queueing. It's a cost/utilization trade-off. <span class="pg">pp. 277–278</span></details>
+<details><summary>Which clock should a timeout use, and why?</summary>A monotonic clock. It never jumps backwards, and only the difference matters, so no cross-node sync is needed. <span class="pg">pp. 280–281</span></details>
+<details><summary>How did the increment get lost in the LWW example?</summary>Node 3's clock was slightly behind node 1's, so the causally later x=2 got a smaller timestamp, and node 2 kept x=1. <span class="pg">pp. 283–284</span></details>
+<details><summary>How does Spanner use clock uncertainty to order transactions?</summary>TrueTime gives [earliest, latest]. Spanner waits out the interval before committing so causally later transactions have non-overlapping, later intervals. <span class="pg">pp. 285–286</span></details>
+<details><summary>Why is checking <code>lease.isValid()</code> right before processing still unsafe?</summary>The thread can pause for an arbitrary time (GC, VM suspend, swapping) between the check and the processing, by which point the lease has expired. <span class="pg">pp. 287–288</span></details>
+<details><summary>What does a fencing token require of the storage service?</summary>It must actively track the highest token seen and reject writes with lower tokens. Client-side checks aren't enough. <span class="pg">p. 295</span></details>
+<details><summary>Why do most datacenter systems skip Byzantine fault tolerance?</summary>Nodes are controlled by one organization, BFT is complex and costly, and it doesn't help against bugs or attackers if all nodes run the same software. <span class="pg">p. 297</span></details>
+<details><summary>Is "every request eventually gets a response" safety or liveness? Why does it matter?</summary>Liveness. Liveness may carry caveats (a majority up, the network eventually healed), while safety must hold in every situation. <span class="pg">pp. 300–301</span></details>
+
+<h2 id="quiz">Quiz</h2>
+<p class="note">45 questions covering every section. Choose Quick (10 random) or Full. Pick an answer to see the explanation and page.</p>
+<div class="quiz" data-src="quiz-data" data-id="ch08"></div>
+<script type="application/json" id="quiz-data">[
+{"section":"Faults and partial failures","q":"What does the book identify as the core thing that makes distributed systems hard to work with?","options":["Networks are slower than local memory","Partial failures are nondeterministic: an operation across nodes may sometimes work and sometimes fail unpredictably","Commodity hardware fails more often than specialized hardware","Distributed systems need more lines of code"],"answer":1,"explain":"Non-determinism plus partial failure is the root difficulty. You may not even know whether an operation succeeded.","page":"p. 267"},
+{"section":"Faults and partial failures","q":"How does a typical supercomputer handle a node failure during a long computation?","options":["It reroutes work to spare nodes and continues","It uses a quorum to decide whether the node is dead","It stops the whole cluster workload, repairs the node and restarts from the last checkpoint","It ignores the node's results and keeps going"],"answer":2,"explain":"HPC lets a partial failure escalate into a total failure, much like a kernel panic on a single machine.","page":"p. 267"},
+{"section":"Faults and partial failures","q":"Why is the supercomputer approach to faults a poor fit for internet services?","options":["Internet services must stay online with low latency, and with thousands of commodity nodes something is always broken","Internet services never checkpoint their state","Internet services run on more reliable hardware","Supercomputers cannot use Ethernet"],"answer":0,"explain":"Stopping the service for repairs is unacceptable, and with so many nodes a give-up strategy would mean the system never works.","page":"p. 268"},
+{"section":"Faults and partial failures","q":"TCP gives reliable delivery on top of unreliable IP. What is one thing TCP still cannot hide?","options":["Packet duplication","Packet reordering","Lost packets","Network delay"],"answer":3,"explain":"TCP retransmits, removes duplicates and reorders, but it cannot remove delays. A more reliable layer is still limited.","page":"p. 269"},
+{"section":"Unreliable networks","q":"A client sends a request and the timeout fires with no response. Which conclusion is justified?","options":["The remote node has crashed","The request never reached the remote node","The client cannot tell whether the request was lost, the node failed or paused, or the response was lost or delayed","The network is partitioned"],"answer":2,"explain":"In an asynchronous network all these cases look identical: you only know no response has arrived yet.","page":"p. 270"},
+{"section":"Unreliable networks","q":"A study found that adding redundant networking gear reduced faults less than expected. Why?","options":["Redundant gear doesn't protect against human error such as misconfigured switches, a major cause of outages","Redundant switches double the chance of hardware failure","Redundant paths cause packet reordering","Load balancers cannot use redundant links"],"answer":0,"explain":"Human error is a big cause of outages, and duplicated hardware doesn't guard against it.","page":"p. 271"},
+{"section":"Unreliable networks","q":"A port on a reachable machine refuses your TCP connection with RST because the process crashed mid-request. What do you still not know?","options":["Whether the machine is powered on","Whether the OS is running","How much of your request the remote node actually processed before crashing","Whether the port number is correct"],"answer":2,"explain":"Fast feedback says the process is gone, not how far it got with your request.","page":"p. 272"},
+{"section":"Unreliable networks","q":"How should a system that runs on a normally reliable network approach network faults?","options":["Ignore them because they are rare","At minimum know how the software reacts and make sure it recovers. Showing an error during an outage can be acceptable","Always tolerate them fully with no visible errors","Switch to UDP during outages"],"answer":1,"explain":"Handling doesn't have to mean tolerating, but untested behaviour can deadlock a cluster or even delete data.","page":"p. 272"},
+{"section":"Timeouts, congestion and queueing","q":"A cluster under heavy load uses a very short failure-detection timeout. What is the specific danger?","options":["Faults are detected too slowly","Slow but alive nodes are declared dead and their load moves to others, which can cascade into total failure","Clients see stale reads","TCP stops retransmitting"],"answer":1,"explain":"Premature death declarations add load to an already struggling system, and in the extreme all nodes declare each other dead.","page":"p. 273"},
+{"section":"Timeouts, congestion and queueing","q":"Why can't real systems just use 2d + r as a timeout?","options":["Because d and r are always equal","Because TCP already adds its own timeout","Because asynchronous networks have unbounded delays and servers can't guarantee a maximum handling time","Because the formula ignores clock skew"],"answer":2,"explain":"2d + r would only work if packet delay and processing time had guaranteed upper bounds, which most systems lack.","page":"pp. 273–274"},
+{"section":"Timeouts, congestion and queueing","q":"Which is a source of variable network delay that happens at the sender, before data enters the network?","options":["TCP flow control (congestion avoidance) limiting the send rate","Switch output queues","The OS queueing requests while CPU cores are busy","The hypervisor buffering data for a paused VM"],"answer":0,"explain":"TCP flow control makes the sender throttle itself, adding queueing before the network.","page":"p. 274"},
+{"section":"Timeouts, congestion and queueing","q":"What does the book recommend instead of a hard-coded constant timeout?","options":["Always use the TCP default","Use the largest timeout possible to avoid false positives","Measure response times and jitter continuously and adjust timeouts automatically, as a Phi Accrual failure detector does","Use a timeout equal to the average round-trip time"],"answer":2,"explain":"Adaptive detectors (used by Akka and Cassandra) track the observed distribution. At minimum, choose timeouts experimentally.","page":"p. 276"},
+{"section":"Synchronous vs asynchronous networks","q":"Why does a telephone circuit have bounded delay?","options":["It uses faster cables","Bandwidth for the call is reserved at every hop, so there is no queueing","It retransmits lost frames faster than TCP","It compresses audio aggressively"],"answer":1,"explain":"With space reserved in each hop's frames (16 bits per frame on ISDN), data never queues, so end-to-end latency is fixed.","page":"p. 276"},
+{"section":"Synchronous vs asynchronous networks","q":"Why do datacenter networks and the internet use packet switching rather than circuits?","options":["Circuits can't carry digital data","Packet switching guarantees delivery","Regulations forbid circuits in datacenters","They are optimized for bursty traffic. With circuits you'd have to guess bandwidth, wasting capacity or slowing transfers"],"answer":3,"explain":"Web requests and file transfers have no fixed rate. TCP adapts to the available capacity, which circuits can't.","page":"p. 277"},
+{"section":"Synchronous vs asynchronous networks","q":"According to the book, variable network delays are best understood as:","options":["A law of nature that can't be avoided","A consequence of dynamic resource sharing: a cost-benefit trade-off favouring utilization over guaranteed latency","A bug in TCP","Caused only by faulty hardware"],"answer":1,"explain":"Static partitioning can give latency guarantees but at lower utilization and higher cost. Dynamic sharing is cheaper but variable.","page":"p. 278"},
+{"section":"Unreliable clocks","q":"You need to measure how long a request took on one server. Which clock should you use?","options":["System.currentTimeMillis(), because it is NTP-synchronized","A GPS timestamp","The monotonic clock, for example System.nanoTime()","The client's clock"],"answer":2,"explain":"Monotonic clocks always move forward and are meant for durations. Wall clocks can jump backwards when NTP resets them.","page":"p. 280"},
+{"section":"Unreliable clocks","q":"Two servers each record a monotonic clock value. What can you learn by comparing them?","options":["Nothing meaningful: monotonic values from different computers don't share a reference point","Which server's event happened first","The network delay between them","The clock skew between them"],"answer":0,"explain":"A monotonic clock's absolute value is arbitrary (for example, time since boot). Only differences on the same machine mean anything.","page":"p. 280"},
+{"section":"Unreliable clocks","q":"Google assumes 200 ppm clock drift. Roughly how far can a clock drift if it is resynchronized only once a day?","options":["About 6 ms","About 35 ms","About 1 second","About 17 seconds"],"answer":3,"explain":"200 ppm is about 6 ms per 30 s resync interval, or about 17 s over a day.","page":"p. 281"},
+{"section":"Unreliable clocks","q":"What does leap-second smearing do?","options":["Removes leap seconds from UTC","Has NTP servers spread the leap-second adjustment gradually over a day","Makes monotonic clocks skip a second","Stops all writes during the leap second"],"answer":1,"explain":"Leap seconds have crashed many systems. Smearing has servers 'lie' slightly over a day instead of inserting a 61-second minute.","page":"pp. 281–282"},
+{"section":"Relying on synchronized clocks","q":"Why are incorrect clocks especially dangerous compared with a broken CPU or network?","options":["They always cause crashes","They are hard to fix","They go unnoticed while things appear to work, so the result is more often silent data loss than a crash","They affect only monotonic clocks"],"answer":2,"explain":"A drifting clock doesn't stop the machine. The book advises monitoring offsets and removing nodes that drift too far.","page":"pp. 282–283"},
+{"section":"Relying on synchronized clocks","q":"In the book's LWW example, client B's increment (x=2) happened after client A's write (x=1), but node 2 kept x=1. Why?","options":["Node 2 received x=1 last","Client B's write failed on node 3","Node 2 used version vectors","Node 3's clock was slightly behind node 1's, so the causally later write got a smaller timestamp"],"answer":3,"explain":"Even with under 3 ms of skew, timestamps ordered the writes wrongly, and LWW silently discarded the increment.","page":"pp. 283–284"},
+{"section":"Relying on synchronized clocks","q":"Which statement about last-write-wins is true?","options":["It cannot distinguish quick sequential writes from truly concurrent ones","Client-generated timestamps make it safe","It reports an error when it discards a write","Millisecond timestamps make collisions impossible"],"answer":0,"explain":"LWW has no notion of causality. You need extra tracking such as version vectors.","page":"p. 284"},
+{"section":"Relying on synchronized clocks","q":"Your clock API returns a timestamp with microsecond digits, synced to a public NTP server. What should you assume about its accuracy?","options":["It is accurate to the microsecond","It is accurate to about 1 µs plus network delay","Accuracy is probably tens of milliseconds and can spike past 100 ms, so the fine digits are mostly meaningless","Accuracy is exactly what clock_gettime() reports"],"answer":2,"explain":"Resolution isn't accuracy. A reading is really a confidence interval, which most APIs don't expose.","page":"p. 285"},
+{"section":"Relying on synchronized clocks","q":"How does Spanner make timestamp order respect causality for read-write transactions?","options":["It uses a single global counter","It waits for the length of the TrueTime confidence interval before committing, so later transactions' intervals don't overlap","It uses last-write-wins with random tiebreakers","It synchronizes clocks to zero error with atomic clocks"],"answer":1,"explain":"Non-overlapping intervals give a definite order. GPS/atomic clocks keep uncertainty near 7 ms, so the wait stays short.","page":"p. 286"},
+{"section":"Process pauses","q":"A leader checks that its lease has over 10 seconds left, then processes a request. Why can this still be unsafe even with a monotonic clock?","options":["Monotonic clocks drift by 10 seconds","The thread may pause (for example 15 s of GC) between the check and the processing, so it acts after the lease expired","The lease service may grant two leases at once","The request may be too large"],"answer":1,"explain":"Nothing tells the thread it was paused. It notices only on the next iteration, after possibly doing something unsafe.","page":"pp. 287–288"},
+{"section":"Process pauses","q":"Which of these is NOT given in the book as a cause of long process pauses?","options":["Stop-the-world garbage collection","VM live migration","Page faults when swapping to disk","Packet reordering on the network"],"answer":3,"explain":"GC, VM suspend, laptop lids, context switches, disk I/O, swapping and SIGSTOP are all listed. Packet reordering is a network issue, not a pause.","page":"pp. 288–289"},
+{"section":"Process pauses","q":"Why aren't hard real-time guarantees used in most server-side data systems?","options":["They need support at every layer (RTOS, documented worst-case times, restricted allocation, heavy testing), which is very expensive and limits tools","They make systems faster but less safe","They only work on Windows","They require Byzantine fault tolerance"],"answer":0,"explain":"Real-time is costly and can even lower throughput, so it's mostly for safety-critical embedded systems.","page":"p. 290"},
+{"section":"Process pauses","q":"What is the 'GC as planned outage' idea?","options":["Disable garbage collection entirely","Run GC only at night","When the runtime warns a GC is due, stop sending the node new requests, let it drain, GC with nothing in flight, then rejoin","Run two GCs in parallel to halve pause time"],"answer":2,"explain":"Other nodes serve clients meanwhile, hiding pauses and cutting tail latency. It's used in some trading systems.","page":"pp. 290–291"},
+{"section":"Knowledge, truth and lies","q":"A node can receive messages but its outgoing messages are all dropped. Others declare it dead. What should happen?","options":["The node keeps acting normally because it knows it is alive","The node must abide by the majority's decision. Its own belief that it's alive doesn't count","The node should declare the others dead","The system waits until the node can send again"],"answer":1,"explain":"A node can't trust its own judgment. Decisions, including who is dead, are made by a quorum.","page":"p. 292"},
+{"section":"Knowledge, truth and lies","q":"Why is majority voting safe for decisions such as declaring a node dead?","options":["Majorities are always correct","There can be only one majority at a time, so two conflicting decisions can't both win","Majority voting avoids network delay","It requires synchronized clocks"],"answer":1,"explain":"Majorities overlap, so conflicting majority decisions are impossible. It also tolerates minority failures (1 of 3, 2 of 5).","page":"pp. 292–293"},
+{"section":"Knowledge, truth and lies","q":"In the HBase-style bug, how did the file get corrupted?","options":["The lock service granted the lease to two clients at once","Client 2 wrote without a lease","A client paused, its lease expired, another client got the lease and wrote, then the first client woke up and also wrote","The storage service crashed mid-write"],"answer":2,"explain":"The paused client still believed it held a valid lease, and the storage accepted both writers.","page":"p. 293"},
+{"section":"Knowledge, truth and lies","q":"Client 1 holds token 33, pauses, and client 2 gets token 34 and writes. Client 1 then writes with token 33. What happens with fencing?","options":["The write succeeds because 33 was valid when issued","The lock service rejects it","Both writes are merged","The storage service rejects it because it has already processed a higher token (34)"],"answer":3,"explain":"Storage remembers the highest token seen and rejects any write whose token has gone backwards.","page":"pp. 294–295"},
+{"section":"Knowledge, truth and lies","q":"What is the key requirement for fencing tokens to work?","options":["Clients must check their own lease status before writing","The protected resource itself must check tokens and reject stale ones","Clocks must be synchronized across clients","Tokens must be random"],"answer":1,"explain":"Client-side checks fail with paused clients. The resource must enforce it, for example with ZooKeeper's zxid as the token.","page":"p. 295"},
+{"section":"Byzantine faults","q":"Which scenario is a Byzantine fault?","options":["A node claims to have received a message that it never actually got","A node crashes and never returns","A node pauses for a minute due to GC","A packet is delayed by switch queueing"],"answer":0,"explain":"Byzantine faults are nodes 'lying' by sending arbitrary or untrue messages. Crashes and delays are honest faults.","page":"p. 295"},
+{"section":"Byzantine faults","q":"Why can't a Byzantine fault-tolerant algorithm protect against a bug in your software?","options":["BFT only handles network faults","BFT algorithms are too slow","If every node runs the same buggy software, more than a third may fail together, beyond what BFT tolerates","Bugs are not faults"],"answer":2,"explain":"BFT typically needs over two thirds of nodes correct. You'd need independent implementations for it to help.","page":"p. 297"},
+{"section":"Byzantine faults","q":"Which is an example of guarding against 'weak forms of lying'?","options":["Running four independent implementations of the database","Adding application-level checksums to catch corrupted packets that slip past TCP","Using a blockchain for internal replication","Disabling all input validation behind the firewall"],"answer":1,"explain":"Cheap, pragmatic measures (checksums, input sanitizing, multiple NTP servers) improve reliability without full BFT.","page":"pp. 297–298"},
+{"section":"System model and reality","q":"Which system model does the book call the most useful for modeling real systems?","options":["Synchronous with crash-stop","Asynchronous with Byzantine faults","Synchronous with crash-recovery","Partially synchronous with crash-recovery"],"answer":3,"explain":"Real systems behave well most of the time but occasionally break timing bounds, and nodes crash and restart with stable storage.","page":"p. 299"},
+{"section":"System model and reality","q":"What distinguishes the asynchronous model from the partially synchronous one?","options":["The asynchronous model assumes bounded delays","In the asynchronous model an algorithm may make no timing assumptions at all, not even use timeouts","The asynchronous model allows Byzantine faults","There is no difference"],"answer":1,"explain":"Asynchronous algorithms have no clock. Partially synchronous ones can rely on bounds that hold most of the time.","page":"pp. 298–299"},
+{"section":"System model and reality","q":"For fencing tokens, which property is a liveness property?","options":["Uniqueness: no two requests get the same token","Monotonic sequence: earlier-completed requests get smaller tokens","Availability: a node that requests a token and doesn't crash eventually receives one","Tokens are integers"],"answer":2,"explain":"Liveness properties typically say something good eventually happens. Uniqueness and monotonicity are safety properties.","page":"p. 300"},
+{"section":"System model and reality","q":"Why do distributed algorithms treat safety and liveness differently?","options":["Safety must hold in every situation of the model, even total crashes, while liveness may depend on caveats like a majority being up","Liveness must always hold and safety may be relaxed","Both may be relaxed during network faults","Safety only applies to Byzantine systems"],"answer":0,"explain":"A safety violation can't be undone. Liveness can wait for conditions such as the network eventually recovering.","page":"pp. 300–301"},
+{"section":"System model and reality","q":"A quorum algorithm runs on nodes whose disks are occasionally wiped by a firmware bug. What is the consequence?","options":["Nothing, quorums tolerate any node failure","Only liveness is affected","A node forgetting data it claimed to store breaks the quorum condition and the algorithm's correctness","The system becomes Byzantine fault tolerant"],"answer":2,"explain":"Crash-recovery assumes stable storage survives. Amnesia violates that assumption, showing models simplify reality.","page":"p. 301"},
+{"section":"Summary: living with partial failure","q":"Why can a 'limping' node be harder to deal with than one that has failed cleanly?","options":["It is still alive but badly degraded (for example a Gigabit NIC dropping to 1 kbit/s), so it isn't clearly dead and drags the system down","It sends Byzantine messages","It always triggers split brain","It cannot be restarted"],"answer":0,"explain":"Timeouts and detectors are built around dead vs alive. A degraded node sits awkwardly in between.","page":"p. 302"},
+{"section":"Summary: living with partial failure","q":"What advice does the summary give about whether to distribute a system at all?","options":["Always distribute for scalability","Never distribute because it is too risky","Distribute only with Byzantine fault tolerance","If the job fits on a single machine, keep it there. Distribute when you need fault tolerance or low latency near users"],"answer":3,"explain":"A single computer can do a lot, but fault tolerance and geographic latency need multiple nodes.","page":"p. 303"},
+{"section":"Key terminology","q":"Which term describes a lock with a timeout that must be renewed periodically?","options":["Fencing token","Lease","Quorum","Smearing"],"answer":1,"explain":"A lease lets a node act as leader or lock holder until it expires. It must be renewed to keep it.","page":"p. 287"},
+{"section":"Key terminology","q":"What is a logical clock?","options":["A clock synchronized with GPS","A monotonic clock read in software","A counter that captures the relative ordering of events, not time of day","A clock that applies leap-second smearing"],"answer":2,"explain":"Logical clocks increment counters to track happened-before order. They're safer than physical clocks for ordering events.","page":"p. 284"}
+]</script>
+<script src="assets/quiz.js" defer></script>
+
+</main>
+</body>
+</html>
