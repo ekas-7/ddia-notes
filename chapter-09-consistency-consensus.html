@@ -1,0 +1,912 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DDIA Ch9 Consensus</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1d1d1f; --muted:#6b6b70; --line:#d9d6cf; --card:#fff;
+          --blue:#2f6fde; --blue-soft:#e8f0fd; --orange:#e2711d; --orange-soft:#fdf0e6; --green:#1f9d6b; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+          --bg:#17171a; --fg:#ececef; --muted:#a0a0a8; --line:#3a3a40; --card:#202024;
+          --blue:#6b9cf5; --blue-soft:#1f2a40; --orange:#f39a55; --orange-soft:#3a2a1d; --green:#3fc48f; } }
+  :root[data-theme="dark"] { --bg:#17171a; --fg:#ececef; --muted:#a0a0a8; --line:#3a3a40; --card:#202024;
+          --blue:#6b9cf5; --blue-soft:#1f2a40; --orange:#f39a55; --orange-soft:#3a2a1d; --green:#3fc48f; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:17px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:860px; margin:0 auto; padding:40px 16px 80px; }
+  header .src { color:var(--muted); font-size:15px; }
+  h1 { font-size:30px; line-height:1.25; margin:0 0 6px; }
+  h2 { font-size:22px; margin:44px 0 10px; padding-top:12px; border-top:1px solid var(--line); }
+  h3 { font-size:18px; margin:26px 0 6px; }
+  .tldr { background:var(--blue-soft); border-radius:10px; padding:14px 18px; margin:20px 0; }
+  .tldr ul { margin:6px 0 0; }
+  nav.toc { font-size:15px; color:var(--muted); margin:10px 0 0; }
+  nav.toc a { color:var(--blue); text-decoration:none; }
+  ul, ol { padding-left:20px; } li { margin:6px 0; }
+  a { color:var(--blue); }
+  .pg { color:var(--blue); font-size:14px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .trap { background:var(--orange-soft); border-left:4px solid var(--orange); padding:10px 14px; border-radius:6px; margin:12px 0; }
+  .note { color:var(--muted); font-size:15px; }
+  .flow { font-family:ui-monospace,Menlo,monospace; font-size:15px; }
+  code { font-family:ui-monospace,Menlo,monospace; font-size:15px; }
+  .tbl { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:15px; margin:12px 0; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  tr.hl td { background:var(--blue-soft); }
+  dl.terms dt { font-weight:600; } dl.terms dd { margin:0 0 8px; color:var(--muted); }
+  figure { margin:22px 0; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  figure svg { width:100%; height:auto; display:block; }
+  figcaption { color:var(--muted); font-size:14px; margin-top:8px; }
+  details { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px 14px; margin:8px 0; }
+  summary { cursor:pointer; font-weight:600; }
+  /* diagram parts */
+  .box { fill:var(--card); stroke:var(--line); stroke-width:2; }
+  .box.b { stroke:var(--blue); } .box.g { stroke:var(--green); } .box.o { stroke:var(--orange); }
+  .lbl { fill:var(--fg); font:600 15px system-ui,sans-serif; text-anchor:middle; }
+  .sub { fill:var(--muted); font:13px ui-monospace,Menlo,monospace; text-anchor:middle; }
+  .sub.o { fill:var(--orange); } .sub.b { fill:var(--blue); } .sub.g { fill:var(--green); }
+  .ttl { fill:var(--fg); font:700 16px system-ui,sans-serif; text-anchor:middle; letter-spacing:.04em; }
+  .w { stroke:var(--muted); stroke-width:2; fill:none; }
+  .w.b { stroke:var(--blue); } .w.o { stroke:var(--orange); } .w.g { stroke:var(--green); }
+  .life { stroke:var(--line); stroke-width:2; stroke-dasharray:4 5; fill:none; }
+  .life.o { stroke:var(--orange); stroke-dasharray:none; stroke-width:4; opacity:.6; }
+  .pulse { fill:var(--blue); filter:drop-shadow(0 0 6px var(--blue)); }
+  @media (prefers-reduced-motion: reduce) { .pulse { display:none; } }
+</style>
+<link rel="stylesheet" href="assets/quiz.css">
+</head>
+<body>
+<main>
+<header>
+  <div class="note"><a href="./">← All chapters</a></div>
+  <h1>Chapter 9 — Consistency and Consensus</h1>
+  <div class="src">Notes on <em>Designing Data-Intensive Applications</em>, Martin Kleppmann (O’Reilly, 2017) · Chapter 9, pp. 311–365. Page refs are the printed page numbers in your PDF.</div>
+  <nav class="toc">
+    <a href="#s1">1 Consistency</a> · <a href="#s2">2 Linearizability</a> · <a href="#s3">3 vs serializability</a> ·
+    <a href="#s4">4 Relying on it</a> · <a href="#s5">5 Implementing it</a> · <a href="#s6">6 Cost &amp; CAP</a> ·
+    <a href="#s7">7 Causality</a> · <a href="#s8">8 Sequence numbers</a> · <a href="#s9">9 Total order broadcast</a> ·
+    <a href="#s10">10 2PC</a> · <a href="#s11">11 Distributed txns in practice</a> · <a href="#s12">12 Consensus</a> ·
+    <a href="#s13">13 Coordination services</a> · <a href="#s14">14 Summary</a> · <a href="#s15">15 Terms</a> · <a href="#s16">16 Self-check</a> · <a href="#quiz">Quiz</a>
+  </nav>
+</header>
+
+<div class="tldr"><strong>TL;DR</strong>
+  <ul>
+    <li><strong>Linearizability</strong> makes replicated data look like one copy with atomic operations. It is a <em>recency</em> guarantee, and it is easy to reason about but slow, especially with large network delays. <span class="pg">pp. 314, 363</span></li>
+    <li><strong>Causality</strong> is a weaker, partial order. Causal consistency avoids the coordination cost of linearizability and copes much better with network problems. Lamport timestamps give a total order consistent with causality. <span class="pg">pp. 332–337, 363</span></li>
+    <li><strong>A total order alone isn't enough</strong> for things like unique usernames: you also need to know when the order is final. That leads to total order broadcast, which is equivalent to consensus. <span class="pg">pp. 338, 342</span></li>
+    <li><strong>Many problems reduce to consensus:</strong> compare-and-set registers, atomic commit, total order broadcast, locks and leases, membership, and uniqueness constraints. 2PC solves atomic commit but blocks if the coordinator fails. Raft, Zab, Paxos and VSR are fault tolerant as long as a majority is up. <span class="pg">pp. 349, 356, 364</span></li>
+    <li><strong>Practical advice:</strong> if you need something reducible to consensus and want it fault tolerant, use a service like ZooKeeper or etcd rather than writing your own. <span class="pg">p. 365</span></li>
+  </ul>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s1">1. Consistency guarantees</h2>
+<ul>
+  <li><strong>The approach:</strong> find general-purpose abstractions with useful guarantees, implement them once, and let applications rely on them, the same way transactions hide crashes and races. <span class="pg">p. 311</span></li>
+  <li><strong>Assume the worst from Ch. 8:</strong> packets can be lost, reordered, duplicated or delayed. Clocks are approximate. Nodes can pause or crash at any time. <span class="pg">p. 311</span></li>
+  <li><strong>Consensus, the key abstraction:</strong> getting all nodes to agree on something, for example on a new leader after failover so that you avoid split brain. <span class="pg">pp. 311–312</span></li>
+  <li><strong>Eventual consistency:</strong> stop writing, wait an unspecified time, and all reads return the same value. The author suggests <em>convergence</em> as a better name. <span class="pg">p. 312</span></li>
+  <li><strong>Why it's weak:</strong> it says nothing about <em>when</em> replicas converge. Until then a read could return anything, including not your own write. <span class="pg">p. 313</span></li>
+  <li><strong>Unlike a variable:</strong> a database looks like a variable you can read and write, but its semantics are far more complicated. <span class="pg">p. 313</span></li>
+  <li><strong>Stronger models cost something:</strong> worse performance or less fault tolerance, but they are easier to use correctly. <span class="pg">p. 313</span></li>
+  <li><strong>Not the same as isolation:</strong> isolation avoids races between concurrent transactions. Distributed consistency coordinates the state of replicas despite delays and faults. <span class="pg">p. 313</span></li>
+</ul>
+<div class="trap"><strong>The "works most of the time" trap:</strong> bugs caused by weak guarantees are subtle and hard to find by testing. Edge cases only appear during faults such as network interruptions, or at high concurrency. <span class="pg">p. 313</span></div>
+
+<!-- ============================================================ -->
+<h2 id="s2">2. Linearizability</h2>
+<ul>
+  <li><strong>Also called:</strong> atomic consistency, strong consistency, immediate consistency or external consistency. <span class="pg">p. 314</span></li>
+  <li><strong>The idea:</strong> make the system look as if there were only one copy of the data, with every operation atomic. The application can ignore the replicas. <span class="pg">p. 314</span></li>
+  <li><strong>A recency guarantee:</strong> once any client's write completes, every later read must see that value, never a stale cache or replica. <span class="pg">p. 314</span></li>
+</ul>
+
+<figure>
+  <!-- canvas 800x365. lanes cx: Referee 70, Leader 200, Follower1 330, Alice 460, Bob 590, Follower2 720. heads w120 y16..60.
+       100 Ref->Leader insert score (lbl x135); 125 Leader->Ref ok; 150 Leader->F1 insert; 180 Alice->F1 select (x395);
+       205 F1->Alice 1-0 final (blue); 240 Alice->Bob Germany won (x525); 275 Bob->F2 select (orange, x655);
+       300 F2->Bob still playing (orange); 340 Leader->F2 insert late (label x655). lifelines to 355 -->
+  <svg viewBox="0 0 800 365" role="img" aria-label="Non-linearizable sports website">
+    <defs><marker id="c9a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <rect class="box" x="10" y="16" width="120" height="44" rx="8"/><text class="lbl" x="70" y="43">Referee</text>
+    <rect class="box b" x="140" y="16" width="120" height="44" rx="8"/><text class="lbl" x="200" y="43">Leader</text>
+    <rect class="box" x="270" y="16" width="120" height="44" rx="8"/><text class="lbl" x="330" y="43">Follower 1</text>
+    <rect class="box" x="400" y="16" width="120" height="44" rx="8"/><text class="lbl" x="460" y="43">Alice</text>
+    <rect class="box" x="530" y="16" width="120" height="44" rx="8"/><text class="lbl" x="590" y="43">Bob</text>
+    <rect class="box o" x="660" y="16" width="120" height="44" rx="8"/><text class="lbl" x="720" y="43">Follower 2</text>
+    <path class="life" d="M70 60 V355"/><path class="life" d="M200 60 V355"/><path class="life" d="M330 60 V355"/>
+    <path class="life" d="M460 60 V355"/><path class="life" d="M590 60 V355"/><path class="life" d="M720 60 V355"/>
+    <path class="w" d="M70 100 H198" marker-end="url(#c9a1)"/><text class="sub" x="135" y="92">insert score</text>
+    <path class="w" d="M200 125 H72" marker-end="url(#c9a1)"/><text class="sub" x="135" y="117">ok</text>
+    <path class="w" d="M200 150 H328" marker-end="url(#c9a1)"/><text class="sub" x="265" y="142">insert…</text>
+    <path class="w" d="M460 180 H332" marker-end="url(#c9a1)"/><text class="sub" x="395" y="172">select</text>
+    <path class="w b" d="M330 205 H458" marker-end="url(#c9a1)"/><text class="sub b" x="395" y="197">1–0, final</text>
+    <path class="w" d="M460 240 H588" marker-end="url(#c9a1)"/><text class="sub" x="525" y="232">Germany won!</text>
+    <path class="w o" d="M590 275 H718" marker-end="url(#c9a1)"/><text class="sub o" x="655" y="267">select</text>
+    <path class="w o" d="M720 300 H592" marker-end="url(#c9a1)"/><text class="sub o" x="655" y="292">still playing</text>
+    <path class="w" d="M200 340 H718" marker-end="url(#c9a1)"/><text class="sub" x="655" y="332">insert… (late)</text>
+  </svg>
+  <figcaption>Figure 1: Bob reloads <em>after</em> hearing Alice, so he expects a result at least as fresh as hers. His read hits a lagging follower and returns a stale result, which violates linearizability (after book Fig. 9-1).</figcaption>
+</figure>
+<ul>
+  <li><strong>Alice and Bob:</strong> both check the 2014 World Cup final on their phones. Alice sees the final score and tells Bob. Bob reloads, hits a lagging replica, and sees the game still in progress. <span class="pg">p. 315</span></li>
+  <li><strong>Why it's a violation:</strong> simultaneous reloads giving different answers would be fine. But Bob knows his query started after Alice's result, so a staler answer breaks the guarantee. <span class="pg">p. 315</span></li>
+  <li><strong>Global clock in diagrams:</strong> the analysis may pretend an accurate global clock exists, as long as the algorithm itself can't use it. <span class="pg">p. 315</span></li>
+</ul>
+
+<h3>What makes a system linearizable?</h3>
+<ul>
+  <li><strong>Register:</strong> the literature's name for the single object being read and written, such as one key, one row or one document. <span class="pg">p. 315</span></li>
+  <li><strong>Requests are intervals:</strong> a client only knows its request was processed some time between sending it and getting the response. <span class="pg">p. 315</span></li>
+  <li><strong>Before the write starts:</strong> a read that finishes before the write begins must return the old value. <span class="pg">p. 316</span></li>
+  <li><strong>After the write completes:</strong> a read that starts after the write ends must return the new value. <span class="pg">p. 316</span></li>
+  <li><strong>Overlapping reads:</strong> a read concurrent with the write may return either value. That alone is only a <em>regular register</em>, because the value could flip back and forth. <span class="pg">pp. 316–317</span></li>
+  <li><strong>The extra rule:</strong> there is one instant, inside the write's interval, when the value flips atomically. Once any read has returned the new value, all later reads, on any client, must return it too, even if the write hasn't finished. <span class="pg">p. 317</span></li>
+</ul>
+
+<figure>
+  <!-- canvas 800x310. Horizontal timeline. Row labels x50. Rows: A y60..96, B y130..166, C y200..236.
+       A bars: 110-220 read=0; 290-410 read=1 (b); 640-770 read=1. B bars: 170-270 read=0; 440-560 read=1 (b).
+       C bar 150-610 write(x,1). Arrow A2 end -> B2 start: M410 96 V148 H438. Note at y118 x525. Note under C y256. Axis y280. -->
+  <svg viewBox="0 0 800 310" role="img" aria-label="Register reads around a concurrent write">
+    <defs><marker id="c9a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <text class="lbl" x="50" y="83">Client A</text>
+    <text class="lbl" x="50" y="153">Client B</text>
+    <text class="lbl" x="50" y="223">Client C</text>
+    <rect class="box" x="110" y="60" width="110" height="36" rx="6"/><text class="sub" x="165" y="83">read ⇒ 0</text>
+    <rect class="box b" x="290" y="60" width="120" height="36" rx="6"/><text class="sub b" x="350" y="83">read ⇒ 1</text>
+    <rect class="box" x="640" y="60" width="130" height="36" rx="6"/><text class="sub" x="705" y="83">read ⇒ 1</text>
+    <rect class="box" x="170" y="130" width="100" height="36" rx="6"/><text class="sub" x="220" y="153">read ⇒ 0</text>
+    <rect class="box b" x="440" y="130" width="120" height="36" rx="6"/><text class="sub b" x="500" y="153">read ⇒ 1</text>
+    <rect class="box" x="150" y="200" width="460" height="36" rx="6"/><text class="sub" x="380" y="223">write(x, 1) ⇒ ok</text>
+    <path class="w b" d="M410 96 V148 H438" marker-end="url(#c9a2)"/>
+    <text class="sub b" x="525" y="118">A saw 1, so B must too</text>
+    <text class="sub" x="380" y="256">x flips 0 → 1 at one instant inside this bar</text>
+    <path class="w" d="M110 280 H770" marker-end="url(#c9a2)"/><text class="sub" x="740" y="300">time</text>
+  </svg>
+  <figcaption>Figure 2: Bars are requests from send to response. Reads overlapping the write may see 0 or 1, but once A has read 1, B's later read must also return 1, even though C's write hasn't finished (after book Figs. 9-2 and 9-3).</figcaption>
+</figure>
+
+<ul>
+  <li><strong>Compare-and-set:</strong> <code>cas(x, old, new)</code> sets x to new only if it currently equals old, and otherwise returns an error. <span class="pg">p. 318</span></li>
+  <li><strong>The rule in Fig. 9-4:</strong> mark the instant each operation takes effect and join the marks in order. The result must be a valid sequence for a register, and the joining line must never go backwards in time. <span class="pg">p. 318</span></li>
+  <li><strong>Concurrent requests can reorder:</strong> B's read was sent before D's and A's writes, yet returned A's value. That's fine because the requests were concurrent, and B's request may have been delayed. <span class="pg">pp. 318–319</span></li>
+  <li><strong>Read before the "ok":</strong> B read A's value before A got its "ok". It doesn't mean a read before the write, only that the response to A was delayed. <span class="pg">p. 319</span></li>
+  <li><strong>No transaction isolation:</strong> another client may change the value between two reads. Use cas to detect concurrent changes. D's cas fails because x is no longer 0. <span class="pg">p. 319</span></li>
+  <li><strong>The non-linearizable read:</strong> B's final read returns 2, but A had already read 4 before B's read started, so B may not see an older value. <span class="pg">p. 319</span></li>
+  <li><strong>Testing for it:</strong> possible but computationally expensive. Record all request and response timings and check whether they can be arranged into a valid sequential order. <span class="pg">p. 319</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s3">3. Linearizability vs. serializability</h2>
+<div class="tbl"><table>
+  <tr><th></th><th>Serializability</th><th>Linearizability</th></tr>
+  <tr><td>Kind of property</td><td>Isolation property of <em>transactions</em></td><td>Recency guarantee on reads and writes of a <em>register</em></td></tr>
+  <tr><td>Scope</td><td>Multiple objects per transaction</td><td>A single object. Operations aren't grouped</td></tr>
+  <tr><td>Order</td><td>Some serial order, which may differ from the order transactions actually ran</td><td>Respects real-time recency: once a value is seen, nothing older is</td></tr>
+  <tr><td>Write skew</td><td>Prevented</td><td>Not prevented, unless you take extra measures such as materializing conflicts</td></tr>
+  <tr class="hl"><td>Both together</td><td colspan="2"><strong>Strict serializability</strong>, also called strong one-copy serializability (strong-1SR)</td></tr>
+</table></div>
+<p class="note">Source: <span class="pg">pp. 319–320</span></p>
+<ul>
+  <li><strong>Usually linearizable:</strong> serializability implemented with 2PL or actual serial execution. <span class="pg">p. 320</span></li>
+</ul>
+<div class="trap"><strong>The SSI trap:</strong> serializable snapshot isolation is <em>not</em> linearizable. Reading from a consistent snapshot deliberately excludes writes newer than the snapshot, and that is exactly a non-recent read. <span class="pg">p. 320</span></div>
+
+<!-- ============================================================ -->
+<h2 id="s4">4. Relying on linearizability</h2>
+<ul>
+  <li><strong>When stale is fine:</strong> a sports score a few seconds old does little harm. But some areas need linearizability to work correctly. <span class="pg">p. 320</span></li>
+</ul>
+
+<h3>Locking and leader election</h3>
+<ul>
+  <li><strong>Lock-based election:</strong> every node tries to acquire a lock at startup, and the winner becomes leader. However it's built, the lock must be linearizable, or nodes disagree about who owns it. <span class="pg">p. 320</span></li>
+  <li><strong>ZooKeeper and etcd:</strong> often used for distributed locks and leader election. They use consensus to make operations linearizable and fault tolerant. Apache Curator adds higher-level recipes. <span class="pg">p. 320</span></li>
+  <li><strong>Fine-grained locks:</strong> Oracle RAC uses a lock per disk page. These locks sit on the critical path of transactions, so deployments usually have a dedicated cluster interconnect. <span class="pg">p. 321</span></li>
+</ul>
+<div class="trap"><strong>The "ZooKeeper reads are linearizable" trap:</strong> strictly, ZooKeeper and etcd give linearizable <em>writes</em>. Reads may be stale by default because any replica can serve them. Ask explicitly: a quorum read in etcd, or <code>sync()</code> before the read in ZooKeeper. <span class="pg">p. 320</span></div>
+<div class="trap"><strong>Locks need more than linearizability:</strong> correct locks and elections still have subtle details, such as the fencing issue from Ch. 8. A linearizable store is only the foundation. <span class="pg">p. 320</span></div>
+
+<h3>Constraints and uniqueness guarantees</h3>
+<ul>
+  <li><strong>Uniqueness needs it:</strong> to reject one of two concurrent sign-ups with the same username or file path <em>as the data is written</em>, you need linearizability. It's like taking a "lock" on the name. <span class="pg">p. 321</span></li>
+  <li><strong>Similar constraints:</strong> a balance that never goes negative, not overselling stock, no double-booked seats. All need one up-to-date value that every node agrees on. <span class="pg">p. 321</span></li>
+  <li><strong>Or apologize afterwards:</strong> a <em>compensating transaction</em> such as emailing an apology, restocking with a discount, or charging an overdraft fee with a daily limit to bound risk. Warehouses need an apology process anyway, for example when a forklift crushes stock. <span class="pg">p. 321</span></li>
+  <li><strong>Constraints that don't need it:</strong> foreign key and attribute constraints. <span class="pg">p. 321</span></li>
+</ul>
+
+<h3>Cross-channel timing dependencies</h3>
+<ul>
+  <li><strong>The hidden channel:</strong> Bob only noticed the stale result because Alice spoke to him. That was a second communication channel. <span class="pg">p. 322</span></li>
+  <li><strong>Image resizer example:</strong> the web server stores the full-size photo in file storage, then puts a small message on a queue telling the resizer to fetch it. <span class="pg">p. 322</span></li>
+  <li><strong>The race:</strong> if storage isn't linearizable, the queue can beat storage's internal replication. The resizer then sees an old image or none. If it resizes an old one, the full-size and resized images stay permanently inconsistent. <span class="pg">p. 322</span></li>
+  <li><strong>Alternatives:</strong> linearizability is the simplest fix but not the only one. If you control the extra channel, read-your-writes-style techniques work, at the cost of complexity. <span class="pg">p. 323</span></li>
+</ul>
+<figure>
+  <!-- canvas 800x320. lanes: Web server 100, File storage 300, Message queue 500, Image resizer 700. heads w150.
+       100 WS->FS store full-size (x200); 140 WS->MQ send message (x200); 180 MQ->IR deliver (x600);
+       220 IR->FS fetch (orange, x600); note "replicas not caught up" x400 y240; 255 FS->IR old or missing (orange, x600);
+       300 IR->FS store resized (x600). lifelines to 315 -->
+  <svg viewBox="0 0 800 320" role="img" aria-label="Image resizer race between two channels">
+    <defs><marker id="c9a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <rect class="box" x="25" y="16" width="150" height="44" rx="8"/><text class="lbl" x="100" y="43">Web server</text>
+    <rect class="box o" x="225" y="16" width="150" height="44" rx="8"/><text class="lbl" x="300" y="43">File storage</text>
+    <rect class="box" x="425" y="16" width="150" height="44" rx="8"/><text class="lbl" x="500" y="43">Message queue</text>
+    <rect class="box" x="625" y="16" width="150" height="44" rx="8"/><text class="lbl" x="700" y="43">Image resizer</text>
+    <path class="life" d="M100 60 V315"/><path class="life" d="M300 60 V315"/><path class="life" d="M500 60 V315"/><path class="life" d="M700 60 V315"/>
+    <path class="w" d="M100 100 H298" marker-end="url(#c9a3)"/><text class="sub" x="200" y="92">2. store full-size</text>
+    <path class="w" d="M100 140 H498" marker-end="url(#c9a3)"/><text class="sub" x="200" y="132">3. send message</text>
+    <path class="w" d="M500 180 H698" marker-end="url(#c9a3)"/><text class="sub" x="600" y="172">4. deliver message</text>
+    <path class="w o" d="M700 220 H302" marker-end="url(#c9a3)"/><text class="sub o" x="600" y="212">5. fetch image</text>
+    <text class="sub o" x="400" y="241">replicas not caught up</text>
+    <path class="w o" d="M300 255 H698" marker-end="url(#c9a3)"/><text class="sub o" x="600" y="247">old or missing!</text>
+    <path class="w" d="M700 300 H302" marker-end="url(#c9a3)"/><text class="sub" x="600" y="292">6. store resized</text>
+  </svg>
+  <figcaption>Figure 3: Two channels connect the web server and the resizer: file storage and the queue. If the queue is faster than storage's internal replication, step 5 reads a stale image (after book Fig. 9-5; step 1, the user's upload, is omitted).</figcaption>
+</figure>
+
+<!-- ============================================================ -->
+<h2 id="s5">5. Implementing linearizable systems</h2>
+<ul>
+  <li><strong>Simplest answer:</strong> keep just one copy of the data. But if that node fails, the data is lost or unavailable, so you need replication. <span class="pg">p. 323</span></li>
+</ul>
+<div class="tbl"><table>
+  <tr><th>Replication method</th><th>Linearizable?</th><th>Why</th></tr>
+  <tr><td>Single-leader <span class="pg">p. 323</span></td><td>Potentially</td><td>Only if reads go to the leader or to synchronously updated followers. Some systems aren't linearizable by design (snapshot isolation) or because of concurrency bugs</td></tr>
+  <tr class="hl"><td>Consensus algorithms ★ <span class="pg">p. 324</span></td><td>Yes</td><td>They look like single-leader replication but prevent split brain and stale replicas. ZooKeeper and etcd work this way</td></tr>
+  <tr><td>Multi-leader <span class="pg">p. 324</span></td><td>No</td><td>Writes are processed concurrently on several nodes and replicated asynchronously, so they conflict</td></tr>
+  <tr><td>Leaderless (Dynamo-style) <span class="pg">pp. 324–325</span></td><td>Probably not</td><td>LWW with time-of-day clocks is almost certainly not linearizable because of clock skew. Sloppy quorums rule it out. Even strict quorums can fail</td></tr>
+</table></div>
+<ul>
+  <li><strong>Partitioning is fine:</strong> a separate leader per partition doesn't affect linearizability, because it's a single-object guarantee. Cross-partition transactions are a different matter. <span class="pg">p. 323</span></li>
+</ul>
+<div class="trap"><strong>The delusional-leader trap:</strong> reading from the leader assumes you know for sure who the leader is. A node that wrongly thinks it's leader and keeps serving requests is likely to break linearizability. Async failover can also lose data, which breaks both durability and linearizability. <span class="pg">p. 323</span></div>
+
+<h3>Linearizability and quorums</h3>
+<figure>
+  <!-- canvas 800x385. lanes cx: Writer 70, R1 200, R2 330, R3 460, Reader A 590, Reader B 720. heads w120.
+       95 W->R1 set x=1 (x135). 135 A->R1 get x (x525); 155 A->R2. 185 R1->A "1" blue; 205 R2->A "0".
+       240 B->R2 get x (x655); 260 B->R3. 285 R2->B "0" orange (lbl y278); 310 R3->B "0" orange (lbl y303).
+       340 W->R2 set x=1 late (x135); 360 W->R3. lifelines to 375. -->
+  <svg viewBox="0 0 800 385" role="img" aria-label="Strict quorum that is not linearizable">
+    <defs><marker id="c9a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <rect class="box" x="10" y="16" width="120" height="44" rx="8"/><text class="lbl" x="70" y="43">Writer</text>
+    <rect class="box" x="140" y="16" width="120" height="44" rx="8"/><text class="lbl" x="200" y="43">Replica 1</text>
+    <rect class="box" x="270" y="16" width="120" height="44" rx="8"/><text class="lbl" x="330" y="43">Replica 2</text>
+    <rect class="box" x="400" y="16" width="120" height="44" rx="8"/><text class="lbl" x="460" y="43">Replica 3</text>
+    <rect class="box b" x="530" y="16" width="120" height="44" rx="8"/><text class="lbl" x="590" y="43">Reader A</text>
+    <rect class="box o" x="660" y="16" width="120" height="44" rx="8"/><text class="lbl" x="720" y="43">Reader B</text>
+    <path class="life" d="M70 60 V375"/><path class="life" d="M200 60 V375"/><path class="life" d="M330 60 V375"/>
+    <path class="life" d="M460 60 V375"/><path class="life" d="M590 60 V375"/><path class="life" d="M720 60 V375"/>
+    <path class="w" d="M70 95 H198" marker-end="url(#c9a4)"/><text class="sub" x="135" y="87">set x = 1</text>
+    <path class="w" d="M590 135 H202" marker-end="url(#c9a4)"/><text class="sub" x="525" y="127">get x</text>
+    <path class="w" d="M590 155 H332" marker-end="url(#c9a4)"/>
+    <path class="w b" d="M200 185 H588" marker-end="url(#c9a4)"/><text class="sub b" x="525" y="179">1</text>
+    <path class="w" d="M330 205 H588" marker-end="url(#c9a4)"/><text class="sub" x="525" y="199">0</text>
+    <path class="w" d="M720 240 H332" marker-end="url(#c9a4)"/><text class="sub" x="655" y="232">get x</text>
+    <path class="w" d="M720 260 H462" marker-end="url(#c9a4)"/>
+    <path class="w o" d="M330 285 H718" marker-end="url(#c9a4)"/><text class="sub o" x="655" y="278">0</text>
+    <path class="w o" d="M460 310 H718" marker-end="url(#c9a4)"/><text class="sub o" x="655" y="303">0</text>
+    <path class="w" d="M70 340 H328" marker-end="url(#c9a4)"/><text class="sub" x="135" y="332">set x = 1 (late)</text>
+    <path class="w" d="M70 360 H458" marker-end="url(#c9a4)"/>
+  </svg>
+  <figcaption>Figure 4: n = 3, w = 3, r = 2, so w + r &gt; n. A finishes reading (sees 1) <em>before</em> B starts, yet B gets the old 0 from both replicas it asks, because the write reached them late. This is Alice and Bob again (after book Fig. 9-6).</figcaption>
+</figure>
+<ul>
+  <li><strong>The intuition is wrong:</strong> strict quorums seem like they should be linearizable, but variable network delays allow race conditions. <span class="pg">pp. 324–325</span></li>
+  <li><strong>Making it linearizable:</strong> readers do read repair <em>synchronously</em> before returning, and writers read a quorum's latest state before writing. This costs performance. <span class="pg">p. 325</span></li>
+  <li><strong>In practice:</strong> Riak skips it for performance. Cassandra waits for read repair on quorum reads, but LWW breaks linearizability under concurrent writes to one key. <span class="pg">p. 325</span></li>
+  <li><strong>No compare-and-set:</strong> this model only gives linearizable reads and writes. A linearizable cas needs consensus. <span class="pg">p. 325</span></li>
+</ul>
+<div class="trap"><strong>Quorums that aren't linearizable:</strong> w + r &gt; n does <em>not</em> mean "strong consistency". The safest assumption is that a Dynamo-style leaderless system isn't linearizable. <span class="pg">p. 325</span></div>
+
+<!-- ============================================================ -->
+<h2 id="s6">6. The cost of linearizability</h2>
+<figure>
+  <!-- canvas 800x300. Clients boxes x50 & x630 (w120 y16..56), arrows V to 123.
+       DC frames x30 & x450 w320 y80..230; titles y106 at x190/x610.
+       Inner y125 h50: App1 x50, Leader DB x210 (b); Follower DB x470 (o), App2 x630.
+       Repl M330 150 H388, ✕ at 400, M412 150 H468. labels replication y140, partition y175.
+       y205 inner notes; y258/y282 outcomes. -->
+  <svg viewBox="0 0 800 300" role="img" aria-label="Network partition between two datacenters">
+    <defs><marker id="c9a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <rect class="box" x="30" y="80" width="320" height="150" rx="12"/>
+    <rect class="box" x="450" y="80" width="320" height="150" rx="12"/>
+    <text class="ttl" x="190" y="106">DATACENTER 1</text>
+    <text class="ttl" x="610" y="106">DATACENTER 2</text>
+    <rect class="box" x="50" y="16" width="120" height="40" rx="8"/><text class="lbl" x="110" y="41">Clients</text>
+    <rect class="box" x="630" y="16" width="120" height="40" rx="8"/><text class="lbl" x="690" y="41">Clients</text>
+    <path class="w" d="M110 56 V123" marker-end="url(#c9a5)"/>
+    <path class="w" d="M690 56 V123" marker-end="url(#c9a5)"/>
+    <rect class="box" x="50" y="125" width="120" height="50" rx="8"/><text class="lbl" x="110" y="155">App</text>
+    <rect class="box b" x="210" y="125" width="120" height="50" rx="8"/><text class="lbl" x="270" y="155">Leader DB</text>
+    <rect class="box o" x="470" y="125" width="120" height="50" rx="8"/><text class="lbl" x="530" y="155">Follower DB</text>
+    <rect class="box" x="630" y="125" width="120" height="50" rx="8"/><text class="lbl" x="690" y="155">App</text>
+    <path class="w" d="M170 150 H208" marker-end="url(#c9a5)"/>
+    <path class="w" d="M630 150 H592" marker-end="url(#c9a5)"/>
+    <path class="w o" d="M330 150 H388"/><text class="sub o" x="400" y="155">✕</text>
+    <path class="w o" d="M412 150 H468" marker-end="url(#c9a5)"/>
+    <text class="sub" x="400" y="140">replication</text>
+    <text class="sub o" x="400" y="175">partition</text>
+    <text class="sub b" x="190" y="205">keeps serving</text>
+    <text class="sub o" x="610" y="205">cut off from leader</text>
+    <text class="sub" x="190" y="258">multi-leader: both DCs keep going</text>
+    <text class="sub o" x="610" y="258">need linearizable → unavailable</text>
+    <text class="sub" x="610" y="282">or serve stale reads → available</text>
+  </svg>
+  <figcaption>Figure 5: When the link between datacenters breaks, a single-leader setup can't serve writes or linearizable reads in the follower DC. A multi-leader setup keeps both sides running but gives up linearizability (after book Fig. 9-7).</figcaption>
+</figure>
+<ul>
+  <li><strong>Multi-leader during a partition:</strong> each datacenter carries on, and writes queue up to be exchanged when the link returns. <span class="pg">p. 326</span></li>
+  <li><strong>Single-leader during a partition:</strong> clients in follower datacenters can't write or do linearizable reads. Their reads from the follower are stale. If they can only reach the follower DC, the app is down for them until the link is repaired. <span class="pg">pp. 326–327</span></li>
+</ul>
+
+<h3>The CAP theorem</h3>
+<ul>
+  <li><strong>It applies to any linearizable database:</strong> however it's built, and on any unreliable network, even inside one datacenter. <span class="pg">p. 327</span></li>
+  <li><strong>If you need linearizability:</strong> disconnected replicas must wait or return errors, so they become unavailable. <span class="pg">p. 327</span></li>
+  <li><strong>If you don't:</strong> each replica can work independently (as in multi-leader) and stay available, but behavior isn't linearizable. <span class="pg">p. 327</span></li>
+  <li><strong>History:</strong> Eric Brewer named it in 2000, though designers knew the trade-off from the 1970s. It started as a loose rule of thumb that pushed engineers toward shared-nothing designs, and gets credit for the NoSQL boom. <span class="pg">p. 327</span></li>
+  <li><strong>Very narrow formally:</strong> it covers one consistency model (linearizability) and one fault (network partitions). It says nothing about delays, dead nodes or other trade-offs, so it has little practical design value today. <span class="pg">pp. 327–328</span></li>
+  <li><strong>Two meanings of "partition":</strong> elsewhere the book uses partitioning for sharding. A network partition is a kind of network fault. <span class="pg">p. 328</span></li>
+</ul>
+<div class="trap"><strong>Misreading CAP ("pick 2 of 3"):</strong> partitions are faults that happen to you, not something you choose. When the network works you can have consistency and full availability. A better phrasing is <em>either Consistent or Available when Partitioned</em>. CAP's definition of availability also differs from the usual one, and labels like CP and AP are best avoided. <span class="pg">pp. 327–328</span></div>
+
+<h3>Linearizability and network delays</h3>
+<ul>
+  <li><strong>Even RAM isn't linearizable:</strong> each CPU core has its own cache and store buffer, which are written to main memory asynchronously. Another core may not see a fresh write without a memory barrier. <span class="pg">pp. 328–329</span></li>
+  <li><strong>The real reason is performance:</strong> it isn't fault tolerance, since a disconnected core can't keep working anyway. Many distributed databases drop linearizability for speed too. Linearizability is slow <em>all the time</em>, not only during faults. <span class="pg">p. 329</span></li>
+  <li><strong>No faster algorithm exists:</strong> Attiya and Welch proved that linearizable response time is at least proportional to the <em>uncertainty</em> of network delays. Weaker models can be much faster, which matters for latency-sensitive systems. <span class="pg">p. 329</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s7">7. Ordering and causality</h2>
+<ul>
+  <li><strong>Ordering keeps recurring:</strong> the leader orders writes in the replication log (Ch. 5), serializability is about a sequential order (Ch. 7), and timestamps try to order events (Ch. 8). <span class="pg">pp. 329–330</span></li>
+  <li><strong>Deep links:</strong> there are deep connections between ordering, linearizability and consensus. <span class="pg">p. 330</span></li>
+  <li><strong>Ordering preserves causality.</strong> Earlier examples include an answer seen before its question (consistent prefix), an update overtaking an insert between leaders, and happens-before for concurrent writes. <span class="pg">p. 330</span></li>
+  <li><strong>Snapshots:</strong> "consistent" means consistent with causality. If a snapshot contains an answer, it contains the question. Read skew violates causality. <span class="pg">pp. 330–331</span></li>
+  <li><strong>Write skew:</strong> going off call depended causally on seeing who was on call. SSI detects write skew by tracking causal dependencies. Alice and Bob, and the image resizer, are causality violations too. <span class="pg">p. 331</span></li>
+  <li><strong>Causal order:</strong> cause before effect, send before receive, question before answer. Chains of read-then-write define what happened before what. The author sums up much of the book as "watch your causality". <span class="pg">p. 331</span></li>
+</ul>
+
+<h3>The causal order is not a total order</h3>
+<ul>
+  <li><strong>Total order:</strong> any two elements can be compared, like natural numbers (13 &gt; 5). <span class="pg">p. 331</span></li>
+  <li><strong>Partial order:</strong> some pairs are incomparable, like the sets {a, b} and {b, c}. <span class="pg">p. 331</span></li>
+  <li><strong>No concurrency in linearizability:</strong> there is a single timeline, every operation acts atomically on one copy, and any two operations can be ordered. <span class="pg">p. 332</span></li>
+  <li><strong>Concurrency means branches:</strong> the timeline branches and merges, like git history, and operations on different branches can't be compared. <span class="pg">p. 332</span></li>
+</ul>
+<div class="tbl"><table>
+  <tr><th></th><th>Linearizability</th><th>Causal consistency</th></tr>
+  <tr><td>Order</td><td>Total: one timeline</td><td>Partial: concurrent operations are incomparable</td></tr>
+  <tr><td>Preserves causality?</td><td>Yes, automatically, even across channels</td><td>Yes</td></tr>
+  <tr><td>Network delays</td><td>Slow, and it gets worse with delay uncertainty</td><td>Doesn't slow down because of delays</td></tr>
+  <tr><td>Partitions (CAP)</td><td>Must give up availability</td><td>CAP doesn't apply, so it stays available</td></tr>
+  <tr class="hl"><td>Verdict ★</td><td>Simple, but it costs performance and availability</td><td>The strongest model that stays fast and available. It's often all that apps really need</td></tr>
+</table></div>
+<p class="note">Source: <span class="pg">pp. 332–333</span></p>
+
+<h3>Linearizability is stronger than causal consistency</h3>
+<ul>
+  <li><strong>Linearizable implies causal:</strong> any linearizable system preserves causality, even with multiple channels, without passing timestamps around. <span class="pg">p. 332</span></li>
+  <li><strong>Middle ground:</strong> causal consistency doesn't pay linearizability's performance cost. Many apps that seem to need linearizability really only need causality. <span class="pg">p. 333</span></li>
+  <li><strong>Research status:</strong> causality-preserving databases with eventual-consistency-like performance are promising, but recent and not yet common in production. <span class="pg">p. 333</span></li>
+</ul>
+
+<h3>Capturing causal dependencies</h3>
+<ul>
+  <li><strong>Rule:</strong> concurrent operations can be applied in any order. If one happened before another, every replica must apply them in that order. A later operation waits until its predecessors are processed. <span class="pg">p. 333</span></li>
+  <li><strong>Knowledge of a node:</strong> if a node had seen X when it wrote Y, they may be causally related. It's like asking whether the CEO knew X when they decided Y. <span class="pg">p. 333</span></li>
+  <li><strong>Generalized version vectors:</strong> track causality across the whole database, not just one key. <span class="pg">pp. 333–334</span></li>
+  <li><strong>Know what was read:</strong> that's why a write carries the version from the prior read (Fig. 5-13), and why SSI checks at commit whether the data it read is still current. <span class="pg">p. 334</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s8">8. Sequence number ordering</h2>
+<ul>
+  <li><strong>Tracking everything is impractical:</strong> clients read lots of data before writing, and it's unclear which reads a write depends on. <span class="pg">p. 334</span></li>
+  <li><strong>Sequence numbers or timestamps instead:</strong> they come from a <em>logical clock</em> (counters), not time-of-day clocks. They're compact and give a total order. <span class="pg">p. 334</span></li>
+  <li><strong>Consistent with causality:</strong> if A happened before B, A gets the lower number. Concurrent operations are ordered arbitrarily, which is more order than causality requires. <span class="pg">p. 334</span></li>
+  <li><strong>Single leader:</strong> increment a counter per log entry. A follower applying the log in order is always causally consistent, even when it lags. <span class="pg">pp. 334–335</span></li>
+</ul>
+<div class="trap"><strong>A total order that ignores causality:</strong> random UUIDs compared lexicographically give a valid total order, but say nothing about what happened first. It's easy to build and not useful. <span class="pg">p. 334</span></div>
+
+<h3>Non-causal sequence number generators</h3>
+<div class="tbl"><table>
+  <tr><th>Method (no single leader)</th><th>How</th><th>Why it breaks causality</th></tr>
+  <tr><td>Per-node sequences</td><td>Odd/even numbers, or node ID in reserved bits</td><td>Nodes run at different rates, so one counter lags the other</td></tr>
+  <tr><td>Physical timestamps</td><td>Time-of-day clock with high resolution (used by LWW)</td><td>Clock skew can give a causally later operation a lower timestamp</td></tr>
+  <tr><td>Pre-allocated blocks</td><td>Node A takes 1–1,000 and node B takes 1,001–2,000</td><td>A later operation can get a number from the lower block</td></tr>
+</table></div>
+<p class="note">Source: <span class="pg">pp. 335–336</span>. All three scale better than one leader's counter and give unique, roughly increasing numbers, but not causal ones. Spanner makes physical timestamps causal by waiting out clock uncertainty, but most clocks can't report that uncertainty. <span class="pg">p. 336</span></p>
+
+<h3>Lamport timestamps</h3>
+<figure>
+  <!-- canvas 800x365. lanes: Client A 100, Node 1 300, Node 2 500, Client B 700 (heads w150).
+       95 A->N1 write max=0 (x200), B->N2 write max=0 (x600); 120 replies (1,1),(1,2).
+       160 B->N2 3 more writes; 185 N2->B (2,2) (3,2) (4,2). 225 A->N2 write max=1 (x200); 250 N2->A (5,2).
+       290 A->N1 write max=5 (blue, pulse); note x400 y294; B->N2 write max=4. 320 (6,1) blue, (6,2).
+       bottom note y355; lifelines to 335 -->
+  <svg viewBox="0 0 800 365" role="img" aria-label="Lamport timestamps">
+    <defs><marker id="c9a6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <rect class="box" x="25" y="16" width="150" height="44" rx="8"/><text class="lbl" x="100" y="43">Client A</text>
+    <rect class="box b" x="225" y="16" width="150" height="44" rx="8"/><text class="lbl" x="300" y="43">Node 1</text>
+    <rect class="box" x="425" y="16" width="150" height="44" rx="8"/><text class="lbl" x="500" y="43">Node 2</text>
+    <rect class="box" x="625" y="16" width="150" height="44" rx="8"/><text class="lbl" x="700" y="43">Client B</text>
+    <path class="life" d="M100 60 V335"/><path class="life" d="M300 60 V335"/><path class="life" d="M500 60 V335"/><path class="life" d="M700 60 V335"/>
+    <path class="w" d="M100 95 H298" marker-end="url(#c9a6)"/><text class="sub" x="200" y="87">write, max=0</text>
+    <path class="w" d="M700 95 H502" marker-end="url(#c9a6)"/><text class="sub" x="600" y="87">write, max=0</text>
+    <path class="w" d="M300 120 H102" marker-end="url(#c9a6)"/><text class="sub" x="200" y="112">(1,1)</text>
+    <path class="w" d="M500 120 H698" marker-end="url(#c9a6)"/><text class="sub" x="600" y="112">(1,2)</text>
+    <path class="w" d="M700 160 H502" marker-end="url(#c9a6)"/><text class="sub" x="600" y="152">3 more writes</text>
+    <path class="w" d="M500 185 H698" marker-end="url(#c9a6)"/><text class="sub" x="600" y="177">(2,2) (3,2) (4,2)</text>
+    <path class="w" d="M100 225 H498" marker-end="url(#c9a6)"/><text class="sub" x="200" y="217">write, max=1</text>
+    <path class="w" d="M500 250 H102" marker-end="url(#c9a6)"/><text class="sub" x="200" y="242">(5,2)</text>
+    <path id="p-lam" class="w b" d="M100 290 H298" marker-end="url(#c9a6)"/><text class="sub b" x="200" y="282">write, max=5</text>
+    <text class="sub b" x="400" y="294">counter 1 → 5 → 6</text>
+    <path class="w" d="M700 290 H502" marker-end="url(#c9a6)"/><text class="sub" x="600" y="282">write, max=4</text>
+    <path class="w b" d="M300 320 H102" marker-end="url(#c9a6)"/><text class="sub b" x="200" y="312">(6,1)</text>
+    <path class="w" d="M500 320 H698" marker-end="url(#c9a6)"/><text class="sub" x="600" y="312">(6,2)</text>
+    <circle class="pulse" r="6"><animateMotion dur="1.6s" repeatCount="indefinite"><mpath href="#p-lam"/></animateMotion></circle>
+    <text class="sub" x="400" y="356">(6,1) &lt; (6,2): same counter, lower node ID</text>
+  </svg>
+  <figcaption>Figure 6: Each timestamp is (counter, node ID). Client A learned counter 5 from node 2 and passes max=5 to node 1, which jumps its counter from 1 to 5, so its next operation is (6,1). Every causal dependency increases the timestamp (after book Fig. 9-8).</figcaption>
+</figure>
+<ul>
+  <li><strong>Lamport timestamp (1978):</strong> a pair (counter, node ID). Including the node ID makes every timestamp unique. <span class="pg">p. 336</span></li>
+  <li><strong>Total order:</strong> the higher counter wins, and on a tie the higher node ID wins. It has nothing to do with physical time. <span class="pg">p. 337</span></li>
+  <li><strong>The key trick:</strong> every node and client tracks the maximum counter it has seen and sends it with every request. A node that receives a larger maximum jumps its own counter up to it. <span class="pg">p. 337</span></li>
+</ul>
+<div class="trap"><strong>Lamport timestamps aren't version vectors:</strong> version vectors can tell whether two operations are concurrent or causally dependent. Lamport timestamps always impose a total order, so from them you can't tell which case you're in. <span class="pg">p. 337</span></div>
+
+<h3>Timestamp ordering is not sufficient</h3>
+<ul>
+  <li><strong>Username example:</strong> two users try to claim the same name at once. One should succeed and one should fail. <span class="pg">p. 337</span></li>
+  <li><strong>Works only after the fact:</strong> once you've collected every claim, the lower timestamp wins. But a node deciding <em>right now</em> doesn't know whether another node is assigning a lower timestamp to a competing claim. <span class="pg">p. 338</span></li>
+  <li><strong>Asking everyone isn't fault tolerant:</strong> if any node is down or unreachable, the system grinds to a halt. <span class="pg">p. 338</span></li>
+  <li><strong>What's missing:</strong> you need to know when the total order is <em>finalized</em>, meaning no one can still insert a claim ahead of yours. That idea is total order broadcast. <span class="pg">p. 338</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s9">9. Total order broadcast</h2>
+<ul>
+  <li><strong>The problem:</strong> a single leader orders everything on one CPU core. The hard parts are scaling past one leader's throughput and handling leader failover. <span class="pg">p. 338</span></li>
+  <li><strong>Names:</strong> total order broadcast, atomic broadcast (a confusing name unrelated to ACID atomicity), or total order multicast. <span class="pg">p. 339</span></li>
+  <li><strong>Reliable delivery:</strong> no message is lost. If one node gets it, all nodes do. <span class="pg">p. 339</span></li>
+  <li><strong>Totally ordered delivery:</strong> every node receives messages in the same order. <span class="pg">p. 339</span></li>
+  <li><strong>Despite faults:</strong> during a network interruption, messages are retried and delivered in the correct order once it heals. <span class="pg">p. 339</span></li>
+</ul>
+<div class="trap"><strong>Scope of ordering:</strong> partitioned databases with a leader per partition usually order only <em>within</em> each partition. They can't offer cross-partition guarantees such as consistent snapshots or foreign keys without extra coordination. <span class="pg">p. 339</span></div>
+
+<h3>Using total order broadcast</h3>
+<ul>
+  <li><strong>ZooKeeper and etcd implement it.</strong> That hints at a strong link to consensus. <span class="pg">p. 339</span></li>
+  <li><strong>State machine replication:</strong> if every message is a write and every replica applies the same writes in the same order, replicas stay consistent apart from lag. <span class="pg">p. 339</span></li>
+  <li><strong>Serializable transactions:</strong> each message is a deterministic stored procedure, executed in the same order everywhere. <span class="pg">pp. 339–340</span></li>
+  <li><strong>Order fixed at delivery:</strong> a node can't retroactively insert a message before ones already delivered. This is what makes it stronger than timestamp ordering. <span class="pg">p. 340</span></li>
+  <li><strong>It's a log:</strong> delivering a message is like appending to a log that every node reads in the same sequence. <span class="pg">p. 340</span></li>
+  <li><strong>Fencing tokens:</strong> append each lock request to the log. Its sequence number increases monotonically, so it works as a fencing token. ZooKeeper calls it <code>zxid</code>. <span class="pg">p. 340</span></li>
+</ul>
+
+<h3>Implementing linearizable storage using total order broadcast</h3>
+<ul>
+  <li><strong>Not the same thing:</strong> total order broadcast is asynchronous, with no promise about <em>when</em> delivery happens. Linearizability is a recency guarantee. <span class="pg">p. 340</span></li>
+  <li><strong>Username registers:</strong> picture one linearizable register per username, starting at null, claimed with <code>cas(null → account ID)</code>. Only one concurrent claim can succeed. <span class="pg">pp. 340–341</span></li>
+</ul>
+<p class="flow">append "I claim username X" to log → read the log until your own message comes back → first claim for X is yours? commit (append again) and ack the client : abort <span class="pg">p. 341</span></p>
+<ul>
+  <li><strong>Everyone agrees:</strong> all nodes see the same order, so all agree which conflicting write came first and won. The same approach gives serializable multi-object transactions on a log. <span class="pg">p. 341</span></li>
+  <li><strong>Writes only:</strong> this gives linearizable writes, but reads from an asynchronously updated store can be stale. Precisely, it's <em>sequential consistency</em> (timeline consistency), which is slightly weaker. <span class="pg">p. 341</span></li>
+  <li><strong>Linearizable read option 1:</strong> sequence the read through the log, and read when your message is delivered (like etcd quorum reads). <span class="pg">p. 341</span></li>
+  <li><strong>Option 2:</strong> fetch the latest log position linearizably, wait until everything up to it is delivered, then read (ZooKeeper's <code>sync()</code>). <span class="pg">p. 341</span></li>
+  <li><strong>Option 3:</strong> read from a replica that is updated synchronously on writes (chain replication). <span class="pg">p. 342</span></li>
+  <li><strong>Don't ack early:</strong> acknowledging right after enqueueing gives something like the x86 multicore model, which is neither linearizable nor sequentially consistent. <span class="pg">p. 341</span></li>
+</ul>
+
+<h3>Implementing total order broadcast using linearizable storage</h3>
+<ul>
+  <li><strong>Algorithm:</strong> for each message, increment-and-get a linearizable integer register (or use cas). Attach the result as a sequence number, send to all nodes and resend lost messages. Recipients deliver in sequence order. <span class="pg">p. 342</span></li>
+  <li><strong>No gaps, the key difference:</strong> a node that has delivered message 4 and receives message 6 knows to wait for 5. Lamport timestamps have gaps, so they can't do this. <span class="pg">p. 342</span></li>
+  <li><strong>The hard part:</strong> keeping that integer correct when its node is unreachable or fails. Think about it hard enough and you end up with a consensus algorithm. <span class="pg">p. 342</span></li>
+  <li><strong>Equivalence:</strong> a linearizable cas or increment-and-get register, total order broadcast and consensus are provably equivalent. Solve one and you can transform it into the others. <span class="pg">p. 342</span></li>
+  <li><strong>Formal nuance:</strong> a plain read/write linearizable register is "easier" and can be built where consensus can't. Adding cas or increment-and-get makes it equivalent to consensus. <span class="pg">p. 340</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s10">10. Atomic commit and two-phase commit (2PC)</h2>
+<ul>
+  <li><strong>Consensus looks easy:</strong> getting several nodes to agree seems simple, and many broken systems were built on that belief. Understanding it took the research community decades. <span class="pg">p. 343</span></li>
+  <li><strong>Leader election:</strong> all nodes must agree who leads, or split brain makes data diverge and get lost. <span class="pg">p. 343</span></li>
+  <li><strong>Atomic commit:</strong> a transaction spanning nodes must commit everywhere or abort everywhere. Formally it differs slightly from consensus (any "no" forces abort), but the two are reducible to each other. <span class="pg">p. 343</span></li>
+  <li><strong>FLP impossibility:</strong> there's no reliable consensus algorithm if a node may crash. But the proof assumes a deterministic algorithm with no clocks or timeouts. With timeouts or even randomness, consensus is solvable in practice. <span class="pg">p. 344</span></li>
+</ul>
+
+<h3>From single-node to distributed atomic commit</h3>
+<ul>
+  <li><strong>Why atomicity matters:</strong> no half-finished state. Secondary indexes in particular must stay consistent with the primary data. <span class="pg">p. 344</span></li>
+  <li><strong>Single node:</strong> write the data durably, then append a commit record. The moment the disk finishes writing that record decides commit or abort. One disk controller makes it atomic. <span class="pg">p. 345</span></li>
+  <li><strong>Why "just send commit to everyone" fails:</strong> some nodes hit a constraint violation, some requests get lost and time out, and some nodes crash before the commit record is written. The result is partial commits. <span class="pg">p. 345</span></li>
+  <li><strong>Commits are irrevocable:</strong> once committed, data is visible and others may rely on it. That's the basis of read committed. A compensating transaction is a separate transaction from the database's point of view. <span class="pg">pp. 345–346</span></li>
+</ul>
+
+<h3>Introduction to two-phase commit</h3>
+<ul>
+  <li><strong>Where it's used:</strong> inside some databases, and exposed to apps as XA transactions (for example via the Java Transaction API) or WS-AtomicTransaction. <span class="pg">p. 346</span></li>
+  <li><strong>Coordinator (transaction manager):</strong> often a library inside the application process, such as a Java EE container, but it can be a separate service. Examples are Narayana, JOTM, BTM and MSDTC. <span class="pg">pp. 346–347</span></li>
+  <li><strong>Participants:</strong> the database nodes the app reads and writes. Phase 1 sends <em>prepare</em>. If all say yes, phase 2 sends <em>commit</em>. If any says no, phase 2 sends <em>abort</em>. <span class="pg">p. 347</span></li>
+  <li><strong>Wedding analogy:</strong> the minister asks each partner separately. Only after both say "I do" is the couple pronounced married. If either declines, the ceremony is aborted. <span class="pg">p. 347</span></li>
+</ul>
+<div class="trap"><strong>2PC is not 2PL:</strong> two-phase commit gives atomic commit across nodes. Two-phase locking gives serializable isolation. Ignore the similar names. <span class="pg">p. 346</span></div>
+
+<h3>A system of promises</h3>
+<ol>
+  <li><strong>Global transaction ID:</strong> the app gets a globally unique ID from the coordinator. <span class="pg">p. 347</span></li>
+  <li><strong>Local transactions:</strong> each participant runs a single-node transaction tagged with that ID. Anyone can abort at this stage. <span class="pg">p. 347</span></li>
+  <li><strong>Prepare:</strong> the coordinator sends prepare to all. If any request fails or times out, it aborts everywhere. <span class="pg">p. 347</span></li>
+  <li><strong>Voting yes is a promise:</strong> the participant writes all the data to disk and checks constraints. By saying yes it gives up the right to abort, without committing yet. <span class="pg">p. 348</span></li>
+  <li><strong>Commit point:</strong> the coordinator decides (commit only if all said yes) and writes the decision to its log on disk. <span class="pg">p. 348</span></li>
+  <li><strong>Retry forever:</strong> the decision is sent to all participants and retried until it succeeds. A crashed participant commits when it recovers. <span class="pg">p. 348</span></li>
+</ol>
+<ul>
+  <li><strong>Two points of no return:</strong> a participant's "yes", and the coordinator's decision. Single-node commit merges both into writing one commit record. <span class="pg">p. 348</span></li>
+  <li><strong>Fainting at the altar:</strong> if you faint after "I do", you're still married. On waking you can ask the minister using your transaction ID, or wait for the next retry. <span class="pg">p. 348</span></li>
+</ul>
+
+<h3>Coordinator failure</h3>
+<figure>
+  <!-- canvas 800x455. lanes: Coordinator 150, Database 1 400, Database 2 650 (heads w160). phase labels x40.
+       90 C->DB1 write data (x275); 115 C->DB2 write data (x525). 160 prepare DB1; 180 prepare DB2.
+       210 DB1->C yes; 230 DB2->C yes. box "log: commit" x80..220 y248..282.
+       305 C->DB2 commit (blue, pulse, x525); 330 DB2->C ok. crash: coord life o 345..420, text x205 y370.
+       DB1 life o 235..380; box in doubt x320..480 y380..420; text y440. -->
+  <svg viewBox="0 0 800 455" role="img" aria-label="Two-phase commit with coordinator crash">
+    <defs><marker id="c9a7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <rect class="box" x="70" y="16" width="160" height="44" rx="8"/><text class="lbl" x="150" y="43">Coordinator</text>
+    <rect class="box o" x="320" y="16" width="160" height="44" rx="8"/><text class="lbl" x="400" y="43">Database 1</text>
+    <rect class="box" x="570" y="16" width="160" height="44" rx="8"/><text class="lbl" x="650" y="43">Database 2</text>
+    <path class="life" d="M150 60 V345"/><path class="life o" d="M150 345 V420"/>
+    <path class="life" d="M400 60 V235"/><path class="life o" d="M400 235 V380"/>
+    <path class="life" d="M650 60 V440"/>
+    <text class="sub" x="40" y="175">phase 1</text>
+    <text class="sub" x="40" y="320">phase 2</text>
+    <path class="w" d="M150 90 H398" marker-end="url(#c9a7)"/><text class="sub" x="275" y="82">write data</text>
+    <path class="w" d="M150 115 H648" marker-end="url(#c9a7)"/><text class="sub" x="525" y="107">write data</text>
+    <path class="w" d="M150 160 H398" marker-end="url(#c9a7)"/><text class="sub" x="275" y="152">prepare</text>
+    <path class="w" d="M150 180 H648" marker-end="url(#c9a7)"/><text class="sub" x="525" y="172">prepare</text>
+    <path class="w" d="M400 210 H152" marker-end="url(#c9a7)"/><text class="sub" x="275" y="202">yes</text>
+    <path class="w" d="M650 230 H152" marker-end="url(#c9a7)"/><text class="sub" x="525" y="222">yes</text>
+    <rect class="box b" x="80" y="248" width="140" height="34" rx="8"/><text class="lbl" x="150" y="270">log: commit</text>
+    <path id="p-commit" class="w b" d="M150 305 H648" marker-end="url(#c9a7)"/><text class="sub b" x="525" y="297">commit</text>
+    <path class="w" d="M650 330 H152" marker-end="url(#c9a7)"/><text class="sub" x="525" y="322">ok</text>
+    <circle class="pulse" r="6"><animateMotion dur="1.8s" repeatCount="indefinite"><mpath href="#p-commit"/></animateMotion></circle>
+    <text class="sub o" x="205" y="370">crashed</text>
+    <rect class="box o" x="320" y="380" width="160" height="40" rx="8"/><text class="lbl" x="400" y="406">in doubt</text>
+    <text class="sub o" x="400" y="440">waits, holds locks</text>
+  </svg>
+  <figcaption>Figure 7: Both databases voted yes and the coordinator logged "commit". Database 2 got the commit, but the coordinator crashed before telling database 1. Database 1 can neither commit nor abort on its own, so it waits holding its locks (after book Figs. 9-9 and 9-10).</figcaption>
+</figure>
+<ul>
+  <li><strong>Before prepare:</strong> if the coordinator fails, a participant may safely abort. <span class="pg">p. 349</span></li>
+  <li><strong>After voting yes:</strong> the participant must wait for the coordinator. Its transaction is <em>in doubt</em> (uncertain). <span class="pg">p. 349</span></li>
+  <li><strong>Timeouts don't help:</strong> aborting alone could contradict a participant that already committed, and committing alone could contradict one that aborted. <span class="pg">p. 349</span></li>
+  <li><strong>No peer agreement:</strong> participants could in principle compare votes, but that isn't part of 2PC. <span class="pg">p. 349</span></li>
+  <li><strong>Recovery:</strong> 2PC finishes only when the coordinator comes back and reads its log. Anything without a commit record is aborted. So 2PC's commit point is really a single-node atomic commit on the coordinator. <span class="pg">p. 349</span></li>
+</ul>
+<div class="trap"><strong>Coordinator failure in 2PC (in-doubt transactions):</strong> 2PC is a <em>blocking</em> protocol. Once participants have voted yes, a crashed coordinator stalls them until it recovers, possibly forever if its log is lost. <span class="pg">pp. 349–350</span></div>
+
+<h3>Three-phase commit</h3>
+<ul>
+  <li><strong>3PC:</strong> proposed as a non-blocking alternative, but it assumes bounded network delay and bounded response times. With real unbounded delays and pauses it can't guarantee atomicity. <span class="pg">p. 350</span></li>
+  <li><strong>Needs a perfect failure detector:</strong> non-blocking atomic commit needs one, and a timeout isn't reliable when delays are unbounded. That's why 2PC is still used despite blocking. <span class="pg">p. 350</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s11">11. Distributed transactions in practice</h2>
+<ul>
+  <li><strong>Mixed reputation:</strong> an important safety guarantee, but criticized for operational problems, poor performance and over-promising. Many cloud services don't offer them. <span class="pg">p. 350</span></li>
+  <li><strong>Performance:</strong> MySQL distributed transactions are reported to be over 10 times slower than single-node ones. The cost comes from extra fsyncs for crash recovery and extra round trips. <span class="pg">p. 350</span></li>
+</ul>
+<div class="tbl"><table>
+  <tr><th>Type</th><th>Participants</th><th>How well it works</th></tr>
+  <tr class="hl"><td>Database-internal ★</td><td>Nodes all running the same database (VoltDB, FoundationDB, MySQL Cluster NDB)</td><td>Often quite well, since it can use any protocol and technology-specific optimizations</td></tr>
+  <tr><td>Heterogeneous</td><td>Different technologies, such as two vendors' databases or a database plus a message broker</td><td>Much more challenging</td></tr>
+</table></div>
+<p class="note">Source: <span class="pg">pp. 350–351</span></p>
+
+<h3>Exactly-once message processing</h3>
+<ul>
+  <li><strong>Atomic ack + writes:</strong> acknowledge a queue message only if the database transaction that processed it commits. If either fails, both abort and the message is safely redelivered. It's effectively processed exactly once. <span class="pg">p. 351</span></li>
+</ul>
+<div class="trap"><strong>The non-2PC side-effect trap:</strong> this only works if <em>every</em> affected system speaks the same atomic commit protocol. If processing also sends an email through a server without 2PC, a retry can send the email twice. <span class="pg">p. 351</span></div>
+
+<h3>XA transactions</h3>
+<ul>
+  <li><strong>X/Open XA (1991):</strong> the standard for 2PC across heterogeneous systems. It's supported by PostgreSQL, MySQL, DB2, SQL Server, Oracle, ActiveMQ, HornetQ, MSMQ and IBM MQ. <span class="pg">p. 352</span></li>
+  <li><strong>An API, not a network protocol:</strong> a C API to the coordinator. In Java it's JTA, used through JDBC and JMS drivers. <span class="pg">p. 352</span></li>
+  <li><strong>How it fits:</strong> the driver calls XA to enlist operations and exposes prepare, commit and abort callbacks. The coordinator is usually a library in the app process that logs outcomes to <em>local disk</em>. <span class="pg">p. 352</span></li>
+  <li><strong>If the app server dies:</strong> the coordinator dies with it. That server must restart and read its log before in-doubt participants are resolved. The database can't contact the coordinator directly. <span class="pg">p. 352</span></li>
+</ul>
+
+<h3>Holding locks while in doubt</h3>
+<ul>
+  <li><strong>Why it matters:</strong> transactions hold row-level exclusive locks on rows they modify, plus shared locks on rows they read under 2PL. These can't be released until commit or abort. <span class="pg">pp. 352–353</span></li>
+  <li><strong>Locks last as long as the outage:</strong> if the coordinator takes 20 minutes to restart, locks are held for 20 minutes. If its log is lost, they're held until an admin steps in. <span class="pg">p. 353</span></li>
+  <li><strong>Blast radius:</strong> other transactions touching those rows block, so large parts of the app can become unavailable. <span class="pg">p. 353</span></li>
+</ul>
+
+<h3>Recovering from coordinator failure</h3>
+<ul>
+  <li><strong>Orphaned in-doubt transactions:</strong> they happen in practice, for example when the log is lost or corrupted by a bug. They hold locks forever, and rebooting doesn't help because correct 2PC keeps those locks across reboots. <span class="pg">p. 353</span></li>
+  <li><strong>Manual resolution:</strong> an admin checks each participant and applies whatever outcome some participant already reached, usually under stress during an outage. <span class="pg">p. 353</span></li>
+</ul>
+<div class="trap"><strong>Heuristic decisions:</strong> an XA escape hatch that lets a participant commit or abort unilaterally. "Heuristic" here is a euphemism for probably breaking atomicity. Use it only in catastrophes. <span class="pg">p. 353</span></div>
+
+<h3>Limitations of distributed transactions</h3>
+<ul>
+  <li><strong>The coordinator is a database:</strong> it stores transaction outcomes, so it needs the same care as any important database. <span class="pg">p. 354</span></li>
+  <li><strong>Single point of failure:</strong> many coordinators aren't highly available by default or have only basic replication. <span class="pg">p. 354</span></li>
+  <li><strong>Stateful app servers:</strong> with the coordinator inside the app server, its logs become critical durable state, so the server is no longer stateless and can't be added or removed freely. <span class="pg">p. 354</span></li>
+  <li><strong>Lowest common denominator:</strong> XA can't detect deadlocks across systems and doesn't work with SSI, because both would need cross-system protocols. <span class="pg">p. 354</span></li>
+  <li><strong>Failure amplification:</strong> even database-internal 2PC needs <em>all</em> participants to respond, so any broken part fails the transaction. This runs against fault tolerance. <span class="pg">p. 354</span></li>
+  <li><strong>Alternatives exist:</strong> the book returns to other ways of keeping systems consistent in Ch. 11 and later. <span class="pg">p. 354</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s12">12. Fault-tolerant consensus</h2>
+<ul>
+  <li><strong>Formalization:</strong> nodes propose values and the algorithm decides on one. Example: several customers want the last seat, and each node proposes its customer's ID. <span class="pg">p. 355</span></li>
+  <li><strong>Uniform agreement:</strong> no two nodes decide differently. <span class="pg">p. 355</span></li>
+  <li><strong>Integrity:</strong> no node decides twice. <span class="pg">p. 355</span></li>
+  <li><strong>Validity:</strong> a decided value was proposed by some node. This rules out trivial answers such as "always decide null". <span class="pg">p. 355</span></li>
+  <li><strong>Termination:</strong> every node that doesn't crash eventually decides. This is the fault-tolerance property, a <em>liveness</em> property. The other three are <em>safety</em> properties. <span class="pg">pp. 355–356</span></li>
+  <li><strong>Dictator solution:</strong> hard-coding one decider satisfies the first three, but fails if that node dies. That's 2PC with its coordinator. <span class="pg">p. 355</span></li>
+  <li><strong>Crashed means gone:</strong> picture the node buried by a landslide. Any algorithm that waits for recovery, like 2PC, fails termination. <span class="pg">p. 356</span></li>
+  <li><strong>Majority needed:</strong> termination requires fewer than half the nodes to be crashed or unreachable. Safety is usually kept even when a majority fails, so an outage stops progress but can't corrupt decisions. <span class="pg">p. 356</span></li>
+  <li><strong>No Byzantine faults assumed:</strong> Byzantine-tolerant consensus is possible if fewer than a third of nodes are faulty, but it's rarely used. <span class="pg">p. 356</span></li>
+</ul>
+
+<h3>Consensus algorithms and total order broadcast</h3>
+<ul>
+  <li><strong>Best known:</strong> Viewstamped Replication (VSR), Paxos, Raft and Zab. They're similar but not the same. Implementing your own is hard and not advisable. <span class="pg">p. 356</span></li>
+  <li><strong>They decide a sequence:</strong> repeated rounds of consensus, one per message, are exactly total order broadcast. <span class="pg">p. 357</span></li>
+  <li><strong>Property mapping:</strong> agreement gives the same order everywhere, integrity gives no duplicates, validity gives no corrupted or fabricated messages, and termination gives no lost messages. <span class="pg">p. 357</span></li>
+  <li><strong>Efficiency:</strong> VSR, Raft and Zab implement total order broadcast directly. For Paxos this optimization is called Multi-Paxos. <span class="pg">p. 357</span></li>
+</ul>
+
+<h3>Single-leader replication and consensus</h3>
+<ul>
+  <li><strong>Manually chosen leader:</strong> a "dictatorial" consensus. It works in practice, but it fails termination because it needs a human to make progress. <span class="pg">p. 357</span></li>
+  <li><strong>Automatic failover:</strong> gets closer to fault-tolerant total order broadcast. But electing a leader needs consensus, and consensus seems to need a leader, which looks circular. <span class="pg">pp. 357–358</span></li>
+</ul>
+
+<h3>Epoch numbering and quorums</h3>
+<ul>
+  <li><strong>A weaker guarantee:</strong> the leader is unique only <em>within an epoch</em>. Epochs are called ballot numbers in Paxos, view numbers in VSR and term numbers in Raft. <span class="pg">p. 358</span></li>
+  <li><strong>New election, higher epoch:</strong> epochs are totally ordered and increase monotonically. If two leaders conflict, the higher epoch wins. <span class="pg">p. 358</span></li>
+  <li><strong>Check before deciding:</strong> a node can't trust its own belief that it's leader. For every decision it sends the proposal and waits for a majority. A node votes yes only if it hasn't seen a higher epoch. <span class="pg">p. 358</span></li>
+  <li><strong>Overlap does the work:</strong> both the election and the proposal need majorities, so at least one voter on the proposal would have seen any newer election. <span class="pg">p. 358</span></li>
+</ul>
+<figure>
+  <!-- canvas 800x360. lanes cx 80,240,400,560,720 heads w140. N1 life o 70..200 "paused" x125 y130.
+       100 N5->N4 vote epoch 2 (x640); 120 N5->N3. 150 N4->N5 yes (lbl y143); 180 N3->N5 yes (lbl y173).
+       225 N1->N2 propose (e1) orange (x160); 245 N1->N3 orange. 275 N2->N1 ok (lbl y268); 300 N3->N1 no: saw epoch 2 (lbl y293).
+       lifelines to 315; bottom notes y340. -->
+  <svg viewBox="0 0 800 360" role="img" aria-label="Epoch numbers and majority quorums">
+    <defs><marker id="c9a8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <rect class="box o" x="10" y="16" width="140" height="44" rx="8"/><text class="lbl" x="80" y="43">Old leader</text>
+    <rect class="box" x="170" y="16" width="140" height="44" rx="8"/><text class="lbl" x="240" y="43">Node 2</text>
+    <rect class="box" x="330" y="16" width="140" height="44" rx="8"/><text class="lbl" x="400" y="43">Node 3</text>
+    <rect class="box" x="490" y="16" width="140" height="44" rx="8"/><text class="lbl" x="560" y="43">Node 4</text>
+    <rect class="box b" x="650" y="16" width="140" height="44" rx="8"/><text class="lbl" x="720" y="43">New leader</text>
+    <path class="life o" d="M80 70 V200"/><path class="life" d="M80 200 V315"/>
+    <path class="life" d="M240 60 V315"/><path class="life" d="M400 60 V315"/><path class="life" d="M560 60 V315"/><path class="life" d="M720 60 V315"/>
+    <text class="sub o" x="125" y="130">paused</text>
+    <path class="w b" d="M720 100 H562" marker-end="url(#c9a8)"/><text class="sub b" x="640" y="92">vote: epoch 2</text>
+    <path class="w b" d="M720 120 H402" marker-end="url(#c9a8)"/>
+    <path class="w b" d="M560 150 H718" marker-end="url(#c9a8)"/><text class="sub b" x="640" y="143">yes</text>
+    <path class="w b" d="M400 180 H718" marker-end="url(#c9a8)"/><text class="sub b" x="640" y="173">yes</text>
+    <path class="w o" d="M80 225 H238" marker-end="url(#c9a8)"/><text class="sub o" x="160" y="217">propose (e1)</text>
+    <path class="w o" d="M80 245 H398" marker-end="url(#c9a8)"/>
+    <path class="w" d="M240 275 H82" marker-end="url(#c9a8)"/><text class="sub" x="160" y="268">ok</text>
+    <path class="w o" d="M400 300 H82" marker-end="url(#c9a8)"/><text class="sub o" x="160" y="293">no: saw epoch 2</text>
+    <text class="sub o" x="160" y="340">2 of 5: can't decide</text>
+    <text class="sub b" x="640" y="340">3 of 5: elected</text>
+  </svg>
+  <figcaption>Figure 8: Five nodes. The new leader wins epoch 2 with 3 of 5 votes (its own plus nodes 3 and 4). The old leader wakes up and proposes under epoch 1. Node 3 sits in both majorities and refuses, so the old leader can't reach 3 votes and can't decide anything (illustrates book pp. 358–359; no book figure).</figcaption>
+</figure>
+<div class="tbl"><table>
+  <tr><th></th><th>Two-phase commit</th><th>Fault-tolerant consensus</th></tr>
+  <tr><td>Votes needed</td><td>"Yes" from <em>every</em> participant</td><td>A majority of nodes</td></tr>
+  <tr><td>Leader / coordinator failure</td><td>Blocks until the coordinator recovers</td><td>Elects a new leader in a higher epoch</td></tr>
+  <tr><td>Recovery</td><td>Coordinator reads its own log</td><td>A defined process brings nodes to a consistent state after a new leader</td></tr>
+  <tr class="hl"><td>Termination ★</td><td>Not satisfied</td><td>Satisfied while a majority is up</td></tr>
+</table></div>
+<p class="note">Source: <span class="pg">pp. 356, 359</span></p>
+
+<h3>Limitations of consensus</h3>
+<ul>
+  <li><strong>The upside:</strong> safety (agreement, integrity, validity) in an uncertain world, progress while a majority works, and therefore total order broadcast and fault-tolerant linearizable atomic operations. <span class="pg">p. 359</span></li>
+  <li><strong>Synchronous by nature:</strong> voting on proposals is a form of synchronous replication. Many databases choose async replication for performance and accept possible loss on failover. <span class="pg">p. 359</span></li>
+  <li><strong>Strict majority:</strong> 3 nodes tolerate 1 failure and 5 tolerate 2. During a partition, only the majority side makes progress. <span class="pg">p. 359</span></li>
+  <li><strong>Fixed membership:</strong> most algorithms assume a fixed set of voters. Dynamic membership extensions are much less well understood. <span class="pg">p. 359</span></li>
+</ul>
+<div class="trap"><strong>The election-storm trap:</strong> failure detection relies on timeouts. With variable delays, especially across regions, nodes wrongly suspect the leader. Safety holds, but frequent elections can leave the system spending more time electing than working. <span class="pg">p. 359</span></div>
+<div class="trap"><strong>One flaky link:</strong> Raft has edge cases where a single unreliable link makes leadership bounce between two nodes, or keeps forcing the leader to resign, so the system never makes progress. More robust algorithms are still an open research problem. <span class="pg">p. 360</span></div>
+
+<!-- ============================================================ -->
+<h2 id="s13">13. Membership and coordination services</h2>
+<ul>
+  <li><strong>Database-like API:</strong> ZooKeeper and etcd let you read, write and iterate keys. You usually rely on them indirectly, for example through HBase, Hadoop YARN, OpenStack Nova or Kafka. <span class="pg">p. 360</span></li>
+  <li><strong>Small, in-memory data:</strong> still written to disk for durability, and replicated with fault-tolerant total order broadcast. It isn't a general-purpose database. <span class="pg">p. 360</span></li>
+  <li><strong>Lineage:</strong> modeled on Google's Chubby lock service. <span class="pg">p. 360</span></li>
+</ul>
+<div class="tbl"><table>
+  <tr><th>Feature</th><th>What it gives you</th><th>Needs consensus?</th></tr>
+  <tr class="hl"><td>Linearizable atomic operations ★</td><td>Locks via cas. Usually a <em>lease</em> that expires if the client fails</td><td>Yes, the only one that really does</td></tr>
+  <tr><td>Total ordering of operations</td><td>Monotonic <code>zxid</code> and <code>cversion</code> work as fencing tokens</td><td>No</td></tr>
+  <tr><td>Failure detection</td><td>Long-lived sessions with heartbeats. Locks can be <em>ephemeral nodes</em>, deleted when the session times out</td><td>No</td></tr>
+  <tr><td>Change notifications</td><td>Watch keys to learn when clients join or fail, without polling</td><td>No</td></tr>
+</table></div>
+<p class="note">Source: <span class="pg">pp. 360–361</span>. It is the combination of these features that makes ZooKeeper useful for coordination. <span class="pg">p. 361</span></p>
+
+<h3>Allocating work to nodes</h3>
+<ul>
+  <li><strong>Leader or primary choice:</strong> pick one instance of a service and fail over when it dies. This is useful for single-leader databases, job schedulers and other stateful systems. <span class="pg">p. 361</span></li>
+  <li><strong>Partition assignment:</strong> decide which node owns which partition, rebalance when nodes join, and take over from failed nodes. <span class="pg">p. 361</span></li>
+  <li><strong>Building blocks:</strong> atomic operations, ephemeral nodes and notifications allow automatic recovery without humans. It's still not easy, so Apache Curator adds higher-level tools, but it beats writing consensus yourself. <span class="pg">p. 362</span></li>
+  <li><strong>Outsourced coordination:</strong> ZooKeeper runs on a fixed 3 or 5 nodes and serves possibly thousands of clients, instead of running majority votes across all of them. <span class="pg">p. 362</span></li>
+  <li><strong>Slow-changing data only:</strong> things like "node 10.1.1.23 leads partition 7", which change over minutes or hours. Fast-changing application state belongs elsewhere, such as Apache BookKeeper. <span class="pg">p. 362</span></li>
+</ul>
+
+<h3>Service discovery</h3>
+<ul>
+  <li><strong>Service registry:</strong> ZooKeeper, etcd and Consul are used to find a service's IP address in cloud environments where VMs come and go. <span class="pg">p. 362</span></li>
+  <li><strong>Doesn't really need consensus:</strong> DNS is heavily cached and not linearizable, and slightly stale answers are usually fine. Availability matters more. <span class="pg">p. 362</span></li>
+  <li><strong>Read-only caching replicas:</strong> leader election does need consensus, so it can make sense to also publish the leader. Non-voting replicas get the decision log asynchronously and serve non-linearizable reads. <span class="pg">pp. 362–363</span></li>
+</ul>
+
+<h3>Membership services</h3>
+<ul>
+  <li><strong>Long history:</strong> membership service research goes back to the 1980s, for example for air traffic control. <span class="pg">p. 363</span></li>
+  <li><strong>Agreeing on who's alive:</strong> failure can't be detected reliably, but failure detection combined with consensus lets nodes <em>agree</em> on the current members. <span class="pg">p. 363</span></li>
+  <li><strong>Still useful when wrong:</strong> a live node may be declared dead, but agreement enables simple rules such as "the leader is the lowest-numbered member". <span class="pg">p. 363</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s14">14. Summary: problems equivalent to consensus</h2>
+<div class="tbl"><table>
+  <tr><th>Problem</th><th>What must be decided</th></tr>
+  <tr><td>Linearizable compare-and-set register</td><td>Whether to set the value, given the current value</td></tr>
+  <tr><td>Atomic transaction commit</td><td>Commit or abort a distributed transaction</td></tr>
+  <tr><td>Total order broadcast</td><td>The order in which messages are delivered</td></tr>
+  <tr><td>Locks and leases</td><td>Which racing client got the lock</td></tr>
+  <tr><td>Membership / coordination service</td><td>Which nodes are alive and which are dead (session timed out)</td></tr>
+  <tr><td>Uniqueness constraint</td><td>Which conflicting concurrent write is allowed</td></tr>
+</table></div>
+<p class="note">Source: <span class="pg">p. 364</span>. All of these are easy on a single node or with one decision-making leader. The hard part is when that leader fails or becomes unreachable. <span class="pg">p. 364</span></p>
+<div class="tbl"><table>
+  <tr><th>When the leader fails</th><th>Who uses it</th><th>Solves consensus?</th></tr>
+  <tr><td>Wait for it to recover</td><td>Many XA/JTA coordinators</td><td>No. Termination fails, and it may block forever</td></tr>
+  <tr><td>Manual failover</td><td>Many relational databases</td><td>Consensus "by act of God". Limited by human speed</td></tr>
+  <tr class="hl"><td>Automatic election ★</td><td>Consensus systems</td><td>Yes, if it uses a <em>proven</em> algorithm</td></tr>
+</table></div>
+<p class="note">Source: <span class="pg">pp. 364–365</span></p>
+<ul>
+  <li><strong>A leader "kicks the can down the road":</strong> a single-leader database avoids consensus on each write, but still needs it to keep and change leadership. <span class="pg">p. 365</span></li>
+  <li><strong>Use the outsourced tool:</strong> ZooKeeper-style services provide consensus, failure detection and membership. They're hard to use, but much better than home-grown algorithms. <span class="pg">p. 365</span></li>
+  <li><strong>Not everyone needs consensus:</strong> leaderless and multi-leader systems usually skip global consensus. Their conflicts are the price, and that may be acceptable if you learn to work with branching histories. <span class="pg">p. 365</span></li>
+</ul>
+<div class="trap"><strong>Home-made automatic failover:</strong> automatic failover that doesn't use a proven consensus algorithm is likely to misbehave under bad network conditions. <span class="pg">p. 365</span></div>
+
+<!-- ============================================================ -->
+<h2 id="s15">15. Key terminology</h2>
+<dl class="terms">
+  <dt>Eventual consistency (convergence) <span class="pg">p. 312</span></dt><dd>Replicas eventually agree once writes stop, with no bound on when.</dd>
+  <dt>Linearizability <span class="pg">p. 314</span></dt><dd>Atomic, strong or immediate consistency: it behaves like one copy with atomic operations, and is a recency guarantee.</dd>
+  <dt>Register / regular register <span class="pg">pp. 315, 317</span></dt><dd>A single object. A regular register lets reads concurrent with a write see old or new values, possibly flipping back and forth.</dd>
+  <dt>Compare-and-set (cas) <span class="pg">p. 318</span></dt><dd>Set to a new value only if the current value equals the expected one.</dd>
+  <dt>Strict serializability (strong-1SR) <span class="pg">p. 320</span></dt><dd>Serializable and linearizable together.</dd>
+  <dt>Compensating transaction <span class="pg">p. 321</span></dt><dd>A later transaction that corrects a mistake, such as an apology or refund.</dd>
+  <dt>CAP theorem <span class="pg">p. 327</span></dt><dd>During a network partition, choose linearizability or availability. Narrow in scope and best avoided.</dd>
+  <dt>Causal order / partial order <span class="pg">pp. 331–332</span></dt><dd>Happened-before ordering. Concurrent operations are incomparable.</dd>
+  <dt>Causal consistency <span class="pg">p. 333</span></dt><dd>The strongest model that doesn't slow down with delays and stays available during partitions.</dd>
+  <dt>Logical clock / sequence number <span class="pg">p. 334</span></dt><dd>Counter-based numbers that totally order operations.</dd>
+  <dt>Lamport timestamp <span class="pg">p. 336</span></dt><dd>(counter, node ID). Everyone forwards the max counter seen, giving a total order consistent with causality.</dd>
+  <dt>Total order broadcast (atomic broadcast) <span class="pg">p. 339</span></dt><dd>Reliable delivery to all nodes in the same, fixed order. Equivalent to consensus.</dd>
+  <dt>State machine replication <span class="pg">p. 339</span></dt><dd>Replicas apply the same deterministic writes in the same order.</dd>
+  <dt>Sequential (timeline) consistency <span class="pg">p. 341</span></dt><dd>Slightly weaker than linearizability: one order everyone agrees on, but reads may lag.</dd>
+  <dt>Atomic commit <span class="pg">p. 343</span></dt><dd>All nodes in a transaction commit, or all abort.</dd>
+  <dt>FLP result <span class="pg">p. 344</span></dt><dd>No deterministic consensus without clocks or timeouts if a node can crash.</dd>
+  <dt>Two-phase commit / coordinator / participant <span class="pg">pp. 346–347</span></dt><dd>Prepare then commit, run by a transaction manager across database nodes.</dd>
+  <dt>Commit point <span class="pg">p. 348</span></dt><dd>The coordinator durably logging its decision.</dd>
+  <dt>In doubt (uncertain) <span class="pg">p. 349</span></dt><dd>A participant that voted yes and doesn't know the outcome.</dd>
+  <dt>Three-phase commit <span class="pg">p. 350</span></dt><dd>A non-blocking variant that needs bounded delays or a perfect failure detector.</dd>
+  <dt>XA / JTA <span class="pg">p. 352</span></dt><dd>The C API standard for heterogeneous 2PC, and its Java binding.</dd>
+  <dt>Heuristic decision <span class="pg">p. 353</span></dt><dd>A participant resolving an in-doubt transaction unilaterally, which likely breaks atomicity.</dd>
+  <dt>Agreement / integrity / validity / termination <span class="pg">p. 355</span></dt><dd>The properties of consensus: three safety properties and one liveness property.</dd>
+  <dt>VSR, Paxos, Raft, Zab; Multi-Paxos <span class="pg">pp. 356–357</span></dt><dd>Fault-tolerant consensus algorithms that implement total order broadcast.</dd>
+  <dt>Epoch (ballot / view / term) number <span class="pg">p. 358</span></dt><dd>Makes the leader unique within an epoch. The higher epoch wins.</dd>
+  <dt>Lease / ephemeral node <span class="pg">pp. 360–361</span></dt><dd>A lock with expiry, and a ZooKeeper key deleted when its session times out.</dd>
+  <dt>Service discovery / membership service <span class="pg">pp. 362–363</span></dt><dd>Finding service endpoints, and agreeing which nodes are alive.</dd>
+</dl>
+
+<!-- ============================================================ -->
+<h2 id="s16">16. Self-check</h2>
+<details><summary>Why was Bob's stale result a linearizability violation even though simultaneous reads may differ?</summary>Bob started his query after hearing Alice's result, so his read began after hers completed and must be at least as recent. <span class="pg">p. 315</span></details>
+<details><summary>What extra rule turns a regular register into a linearizable one?</summary>Once any read has returned the new value, all later reads (on any client) must also return it. The value flips atomically at one instant. <span class="pg">p. 317</span></details>
+<details><summary>Is serializable snapshot isolation linearizable? Why or why not?</summary>No. Reads come from a consistent snapshot that deliberately excludes newer writes. <span class="pg">p. 320</span></details>
+<details><summary>How can an image resizer see the wrong image even though the web server wrote it first?</summary>The message queue can be faster than file storage's internal replication. Two channels race without a recency guarantee. <span class="pg">p. 322</span></details>
+<details><summary>n = 3, w = 3, r = 2: how can reads still be non-linearizable?</summary>With variable delays, one reader can see the new value on one replica while a later reader's quorum hasn't received the write yet. <span class="pg">p. 325</span></details>
+<details><summary>What's the better way to phrase CAP?</summary>Either consistent or available when partitioned. Partitions aren't a choice. <span class="pg">p. 328</span></details>
+<details><summary>Why can't a smarter algorithm make linearizability fast?</summary>Response time is provably at least proportional to the uncertainty of network delays. <span class="pg">p. 329</span></details>
+<details><summary>What makes Lamport timestamps consistent with causality, unlike odd/even counters?</summary>Every node and client passes along the maximum counter it has seen, and a receiver jumps its counter forward to that maximum. <span class="pg">p. 337</span></details>
+<details><summary>Why are Lamport timestamps not enough to enforce unique usernames?</summary>A node can't know, at decision time, whether another node is assigning a lower timestamp to a competing claim. You need to know when the order is finalized. <span class="pg">p. 338</span></details>
+<details><summary>Building a username registry on a log gives linearizable writes. Why might reads still be stale, and how do you fix that?</summary>Reads from an async-updated store lag. Sequence the read through the log, wait for the latest log position (sync), or read from a synchronously updated replica. <span class="pg">pp. 341–342</span></details>
+<details><summary>What are the two "points of no return" in 2PC?</summary>A participant voting yes, and the coordinator writing its decision to its log. <span class="pg">p. 348</span></details>
+<details><summary>Why are in-doubt transactions so damaging?</summary>They keep holding row locks until resolved, even across reboots, and block other transactions on that data. <span class="pg">p. 353</span></details>
+<details><summary>Which consensus property does 2PC fail, and why?</summary>Termination. It waits for the coordinator to recover, and a node that never comes back blocks it forever. <span class="pg">p. 356</span></details>
+<details><summary>How does a leader know it hasn't been replaced?</summary>It needs a majority to vote for each proposal. Nodes vote only if they haven't seen a higher epoch, and majorities overlap. <span class="pg">p. 358</span></details>
+<details><summary>Of ZooKeeper's features, which really requires consensus?</summary>Linearizable atomic operations. Ordering, failure detection and notifications don't on their own. <span class="pg">p. 361</span></details>
+
+<h2 id="quiz">Quiz</h2>
+<p class="note">48 questions covering every section. Choose Quick (10 random) or Full. Pick an answer to see the explanation and page.</p>
+<div class="quiz" data-src="quiz-data" data-id="ch09"></div>
+<script type="application/json" id="quiz-data">[
+{"section":"Consistency guarantees","q":"What does eventual consistency actually promise?","options":["Every read returns the latest write within about a second","Once writes stop, replicas eventually converge, with no bound on when","A client always reads back its own writes","Replicas never hold different values at the same moment"],"answer":1,"explain":"It's a convergence guarantee only. Until replicas converge, reads may return anything, even without your own write.","page":"pp. 312–313"},
+{"section":"Consistency guarantees","q":"Why are bugs caused by weak consistency guarantees hard to find by testing?","options":["They only happen on single-node databases","Testing tools can't measure replication lag","They are caught by transaction isolation anyway","The edge cases usually show up only during faults or at high concurrency"],"answer":3,"explain":"The application works most of the time, so problems appear only when there is a network interruption or heavy concurrency.","page":"p. 313"},
+{"section":"Consistency guarantees","q":"How does the author distinguish distributed consistency models from transaction isolation levels?","options":["Isolation avoids races between concurrent transactions; distributed consistency coordinates replica state despite delays and faults","They are the same concept under two names","Isolation is about replicas; consistency is about locks","Consistency applies only to single-leader systems"],"answer":0,"explain":"There is some overlap, but they are mostly independent concerns: concurrency races versus coordinating replicas.","page":"p. 313"},
+{"section":"Linearizability","q":"Alice sees the final score and tells Bob. Bob then reloads and his request hits a lagging replica that shows the match still in progress. What is violated?","options":["Serializability","Read-your-writes, because Bob wrote the score","Linearizability, because Bob's read began after Alice's completed yet returned older data","Nothing, because concurrent reads may legitimately differ"],"answer":2,"explain":"Simultaneous reads may differ, but Bob's query started after Alice's result, so it must be at least as recent.","page":"p. 315"},
+{"section":"Linearizability","q":"Client C's write of x = 1 is in progress. Client A's read overlaps it and returns 1. Client B starts a read after A's read finished, while the write is still in progress. What may B return?","options":["Either 0 or 1, because B is concurrent with the write","Only 1","Only 0, because the write hasn't completed","An error until the write completes"],"answer":1,"explain":"Once any read has returned the new value, every later read must also return it, even if the write hasn't finished.","page":"p. 317"},
+{"section":"Linearizability","q":"In a linearizable system, B's read returns the value A wrote before A has received its 'ok'. What does this mean?","options":["The system read the value before it was written","Linearizability is violated","The write must be rolled back","Nothing is wrong: the 'ok' response to A was just delayed in the network"],"answer":3,"explain":"The write took effect before B's read was processed. Only the acknowledgement to A arrived late.","page":"p. 319"},
+{"section":"Linearizability vs. serializability","q":"Which statement is true?","options":["Linearizability groups operations into transactions","Serializability guarantees reads see the most recent write in real time","Serializable snapshot isolation is not linearizable","Two-phase locking can never be linearizable"],"answer":2,"explain":"SSI reads from a consistent snapshot that excludes newer writes by design, so its reads aren't linearizable.","page":"p. 320"},
+{"section":"Linearizability vs. serializability","q":"A database provides both serializability and linearizability. What is this combination called?","options":["Strict serializability (strong one-copy serializability)","Snapshot isolation","Causal consistency","Eventual consistency"],"answer":0,"explain":"The combination is called strict serializability or strong-1SR.","page":"p. 320"},
+{"section":"Linearizability vs. serializability","q":"Does linearizability by itself prevent write skew?","options":["Yes, because all operations are totally ordered","Yes, if reads go to the leader","Only in multi-leader systems","No: it is a single-object guarantee and doesn't group operations into transactions"],"answer":3,"explain":"Linearizability covers one register. Write skew needs transaction-level measures such as materializing conflicts.","page":"pp. 319–320"},
+{"section":"Relying on linearizability","q":"Nodes elect a leader by racing to acquire a lock. Why must that lock be linearizable?","options":["So that lock acquisition is faster","So that all nodes agree which node owns it; otherwise you can get split brain","So that locks expire automatically","So that the lock can be stored on one disk"],"answer":1,"explain":"However the lock is implemented, every node must agree on its owner, or the lock is useless.","page":"p. 320"},
+{"section":"Relying on linearizability","q":"A web server stores a photo in replicated file storage, then queues a message for a resizer. The resizer sometimes processes an old image. What is the root cause?","options":["The message queue reorders messages","The resizer has a bug","Two communication channels race, and storage replication is slower than the queue without a recency guarantee","The photo is too large for the queue"],"answer":2,"explain":"This is a cross-channel timing dependency. Linearizable storage, or controlling the second channel, prevents it.","page":"p. 322"},
+{"section":"Relying on linearizability","q":"According to the chapter, which of these can be enforced without linearizability?","options":["Foreign key and attribute constraints","Unique usernames rejected at write time","A single leader for a replicated database","No two concurrent bookings of the same seat, checked at write time"],"answer":0,"explain":"The author notes that foreign key and attribute constraints don't need linearizability, unlike uniqueness and similar constraints.","page":"p. 321"},
+{"section":"Implementing linearizable systems","q":"Which replication approach can implement linearizable storage safely?","options":["Multi-leader replication","Leaderless replication with sloppy quorums","Single-leader replication with asynchronous failover","Consensus algorithms, as used by ZooKeeper and etcd"],"answer":3,"explain":"Consensus protocols resemble single-leader replication but include measures against split brain and stale replicas.","page":"p. 324"},
+{"section":"Implementing linearizable systems","q":"A Dynamo-style store has n = 3, w = 3, r = 2. Reader B starts after reader A finishes, yet A saw x = 1 and B saw x = 0. How is this possible?","options":["w + r is not greater than n","Variable network delays mean the write reached some replicas late, so B's quorum hadn't received it","Reader B used a sloppy quorum","The writer's request failed"],"answer":1,"explain":"The quorum condition holds, but race conditions caused by variable delays still allow non-linearizable results.","page":"p. 325"},
+{"section":"Implementing linearizable systems","q":"Even with synchronous read repair and writers reading quorum state before writing, what can't a Dynamo-style quorum system implement?","options":["Linearizable reads","Linearizable writes","A linearizable compare-and-set operation, which needs consensus","Durable storage"],"answer":2,"explain":"Those measures give linearizable reads and writes, but cas requires a consensus algorithm.","page":"p. 325"},
+{"section":"The cost of linearizability","q":"A single-leader database spans two datacenters, and the link between them fails. What can clients connected only to the follower datacenter still do?","options":["Read possibly stale data from the follower","Write to the follower and sync later","Do linearizable reads from the follower","Nothing at all, because the follower shuts down"],"answer":0,"explain":"Without the leader they can't write or do linearizable reads. Follower reads are still possible but stale.","page":"p. 326"},
+{"section":"The cost of linearizability","q":"Why is 'Consistency, Availability, Partition tolerance: pick 2' misleading?","options":["CAP covers all consistency models","Availability is always guaranteed","Network partitions are faults that happen to you, not something you choose","Linearizability doesn't depend on the network"],"answer":2,"explain":"A better phrasing is 'either Consistent or Available when Partitioned'. When the network works, you can have both.","page":"p. 328"},
+{"section":"The cost of linearizability","q":"A team hopes a cleverer algorithm will make linearizable reads fast over a network with highly variable delays. What does the chapter say?","options":["Consensus algorithms make linearizability as fast as eventual consistency","Response time is at least proportional to the uncertainty of network delays, so no faster algorithm exists","Linearizability is slow only during network partitions","Faster clocks solve the problem"],"answer":1,"explain":"Attiya and Welch's result means linearizable response time is inevitably high when delays vary widely.","page":"p. 329"},
+{"section":"The cost of linearizability","q":"Why is RAM on a multicore CPU not linearizable, and what does that show?","options":["Because of network partitions inside the CPU","Because of hardware faults","Because CAP requires it","Per-core caches are written back asynchronously. The trade-off is for performance, not fault tolerance"],"answer":3,"explain":"A core cut off from the rest can't keep working anyway, so the reason for dropping linearizability is speed. The same is often true for databases.","page":"pp. 328–329"},
+{"section":"Ordering and causality","q":"How do linearizability and causality differ in how they order two concurrent operations?","options":["Both leave them incomparable","Both put them on one timeline","Causality leaves them incomparable (partial order); linearizability orders every pair on a single timeline","Linearizability leaves them incomparable; causality orders them"],"answer":2,"explain":"Causality is a partial order. A linearizable store has no concurrency: all operations are totally ordered.","page":"p. 332"},
+{"section":"Ordering and causality","q":"What is the relationship between linearizability and causal consistency?","options":["Linearizability implies causal consistency, but not the other way round","Causal consistency implies linearizability","They are equivalent","They are unrelated"],"answer":0,"explain":"Any linearizable system preserves causality. Causal consistency can be achieved without the cost of linearizability.","page":"pp. 332–333"},
+{"section":"Ordering and causality","q":"What makes causal consistency attractive according to the chapter?","options":["It provides a total order","It enforces uniqueness constraints","It requires consensus on every write","It is the strongest model that doesn't slow down due to network delays and stays available during network failures"],"answer":3,"explain":"CAP doesn't apply to it, and many apps that seem to need linearizability only need causality.","page":"p. 333"},
+{"section":"Ordering and causality","q":"To capture causal dependencies, what must the database know when it receives a write?","options":["The wall-clock time on the client","Which version of the data the application read before writing","The IP address of the client","How many replicas exist"],"answer":1,"explain":"That's why the prior read's version number is passed back on a write, and why SSI tracks what each transaction read.","page":"p. 334"},
+{"section":"Sequence number ordering","q":"Two nodes generate IDs: one uses odd numbers, the other even numbers. Why aren't these consistent with causality?","options":["They can produce duplicates","They need a central counter","Nodes process operations at different rates, so one counter can lag and a later operation can get a lower number","They use physical clocks"],"answer":2,"explain":"The numbers are unique and roughly increasing, but they don't track ordering across nodes.","page":"p. 335"},
+{"section":"Sequence number ordering","q":"Node 1's Lamport counter is 1. It receives a request from a client carrying max = 5. What timestamp does it assign to that operation?","options":["(2, 1)","(5, 1)","(1, 5)","(6, 1)"],"answer":3,"explain":"The node jumps its counter to the maximum seen (5) and then increments it for the new operation, giving (6, 1).","page":"p. 337"},
+{"section":"Sequence number ordering","q":"What can version vectors tell you that Lamport timestamps can't?","options":["Whether two operations are concurrent or causally dependent","A total order of all operations","The physical time of a write","Which node is the leader"],"answer":0,"explain":"Lamport timestamps always impose a total order, so you can't tell concurrency from causal dependence.","page":"p. 337"},
+{"section":"Sequence number ordering","q":"Why can't Lamport timestamps alone enforce unique usernames at the moment of registration?","options":["Timestamps can collide","A node can't know whether another node is concurrently assigning a lower timestamp to the same name, so the order isn't final yet","Timestamps aren't totally ordered","They need synchronized clocks"],"answer":1,"explain":"The total order only emerges after collecting all operations. You also need to know when it is finalized.","page":"p. 338"},
+{"section":"Total order broadcast","q":"What makes total order broadcast stronger than timestamp ordering?","options":["It uses physical clocks","It guarantees instant delivery","The order is fixed at delivery: no message can later be inserted before already-delivered messages","It allows concurrent messages to stay unordered"],"answer":2,"explain":"Once messages are delivered, the order is final, which is exactly what timestamp ordering lacks.","page":"p. 340"},
+{"section":"Total order broadcast","q":"You claim usernames by appending to a total-order-broadcast log and taking the first claim. Reads go to a store updated asynchronously from the log. What do you get?","options":["Linearizable writes, but reads may be stale (sequential consistency)","Fully linearizable reads and writes","Neither consistent writes nor reads","Linearizable reads, but writes may conflict"],"answer":0,"explain":"To make reads linearizable too, sequence them through the log, wait for the latest position (like sync()), or read from a synchronous replica.","page":"p. 341"},
+{"section":"Total order broadcast","q":"You build total order broadcast with a linearizable increment-and-get counter. A node has delivered message 4 and receives message 6. What does it do?","options":["Deliver 6 immediately","Discard 6","Request a new sequence number","Wait for message 5, because the sequence has no gaps"],"answer":3,"explain":"Unlike Lamport timestamps, the counter gives gap-free sequence numbers, so a missing number means a message is still on its way.","page":"p. 342"},
+{"section":"Atomic commit and two-phase commit (2PC)","q":"Why isn't it enough to send 'commit' to every node and let each commit independently?","options":["It is too slow","Some nodes may commit while others abort (constraint violations, lost requests, crashes), and a commit can't be retracted","Nodes can't write commit records","It requires synchronized clocks"],"answer":1,"explain":"Partial commits break atomicity, and committed data may already be visible and relied upon.","page":"pp. 345–346"},
+{"section":"Atomic commit and two-phase commit (2PC)","q":"A participant voted 'yes' in 2PC, and then the coordinator crashed. What may the participant safely do?","options":["Abort after a timeout","Commit after a timeout","Only wait for the coordinator (or recover its decision); the transaction is in doubt","Ask the application to decide"],"answer":2,"explain":"Deciding alone could contradict another participant that already committed or aborted.","page":"p. 349"},
+{"section":"Atomic commit and two-phase commit (2PC)","q":"What is the commit point in 2PC?","options":["The coordinator writing its commit/abort decision to its log on disk","The first participant voting yes","The application calling commit","The last participant acknowledging the commit"],"answer":0,"explain":"After that the decision is final and must be retried until every participant applies it.","page":"p. 348"},
+{"section":"Atomic commit and two-phase commit (2PC)","q":"Why isn't three-phase commit widely used instead of 2PC?","options":["It needs more disk space","It doesn't support aborts","It is patented","It assumes bounded network delays and response times, and in general needs a perfect failure detector"],"answer":3,"explain":"With unbounded delays, a timeout can't reliably tell that a node has crashed, so 3PC can't guarantee atomicity.","page":"p. 350"},
+{"section":"Distributed transactions in practice","q":"A queue consumer atomically commits its database writes and the message ack using XA, but it also sends an email through a server without 2PC. What can go wrong?","options":["The message is lost","The email may be sent more than once if processing fails and is retried","The database commits twice","Nothing, because XA covers all side effects"],"answer":1,"explain":"Exactly-once only holds if every affected system takes part in the same atomic commit protocol.","page":"p. 351"},
+{"section":"Distributed transactions in practice","q":"An XA coordinator crashes and takes 20 minutes to restart. What is the effect on in-doubt participants?","options":["They abort automatically after a few seconds","They commit automatically","They hold their row locks for those 20 minutes, blocking other transactions on that data","They release locks but keep the data"],"answer":2,"explain":"Locks can't be released until the transaction commits or aborts, so large parts of the app may become unavailable.","page":"p. 353"},
+{"section":"Distributed transactions in practice","q":"What does an XA 'heuristic decision' do?","options":["Lets a participant commit or abort an in-doubt transaction unilaterally, probably breaking atomicity","Lets the coordinator retry faster","Detects deadlocks across systems","Chooses a new coordinator automatically"],"answer":0,"explain":"It's an emergency escape hatch for catastrophes, not for regular use.","page":"p. 353"},
+{"section":"Distributed transactions in practice","q":"Why does embedding an XA coordinator in an application server change how you deploy it?","options":["The server needs more CPU","The server can't use HTTP","The server must run on the database host","The coordinator's log becomes critical durable state, so the server is no longer stateless"],"answer":3,"explain":"You can't freely add or remove servers, because their logs are needed to recover in-doubt transactions.","page":"p. 354"},
+{"section":"Fault-tolerant consensus","q":"Which consensus property does 2PC fail to satisfy?","options":["Uniform agreement","Termination","Validity","Integrity"],"answer":1,"explain":"If the coordinator never recovers, participants wait forever, so not every non-crashed node eventually decides.","page":"p. 356"},
+{"section":"Fault-tolerant consensus","q":"What is the minimum number of nodes a consensus system needs to tolerate two node failures?","options":["Five","Three","Four","Two"],"answer":0,"explain":"A strict majority must remain: 3 out of 5.","page":"p. 359"},
+{"section":"Fault-tolerant consensus","q":"An old leader (epoch 1) wakes up after a pause, unaware that a new leader was elected in epoch 2. Why can't it get a proposal decided?","options":["Its clock is behind","Epoch 1 proposals are queued until epoch 2 ends","Followers ignore all leaders after a pause","It needs a majority, and any majority includes a node that has seen epoch 2 and will vote no"],"answer":3,"explain":"Election and proposal majorities overlap, so the higher epoch prevails.","page":"p. 358"},
+{"section":"Fault-tolerant consensus","q":"In a geo-distributed deployment, nodes keep wrongly suspecting the leader because of transient delays. What happens?","options":["Safety is violated and two values get decided","Performance can become terrible from frequent elections, though safety is preserved","The cluster splits permanently","Nothing, because timeouts are never used"],"answer":1,"explain":"The system may spend more time choosing leaders than doing useful work.","page":"p. 359"},
+{"section":"Membership and coordination services","q":"Which ZooKeeper feature truly requires consensus?","options":["Event notifications","Failure detection with sessions","Linearizable atomic operations","Storing data on disk"],"answer":2,"explain":"Only linearizable atomic operations really need consensus. The combination of features is what makes ZooKeeper useful.","page":"p. 361"},
+{"section":"Membership and coordination services","q":"A client holding a lock as a ZooKeeper ephemeral node stops sending heartbeats for longer than the session timeout. What happens?","options":["The lock is kept forever","The session is declared dead and the ephemeral node (lock) can be deleted automatically","ZooKeeper elects that client as leader","The client's data is rolled back"],"answer":1,"explain":"Ephemeral nodes are tied to the session, and watchers can be notified that the client failed.","page":"p. 361"},
+{"section":"Membership and coordination services","q":"Does service discovery require consensus?","options":["Yes, every lookup must be linearizable","Yes, otherwise IP addresses get corrupted","Only for databases","Not really: DNS-style slightly stale answers are usually fine, though publishing the elected leader can use consensus systems"],"answer":3,"explain":"Availability matters more. Read-only caching replicas can serve non-linearizable reads of consensus decisions.","page":"pp. 362–363"},
+{"section":"Summary: problems equivalent to consensus","q":"A single leader fails. Which way of handling it actually solves consensus?","options":["Automatic election using a proven consensus algorithm","Waiting for the leader to recover","Manual failover by operators","Letting every node accept writes"],"answer":0,"explain":"Waiting fails termination, and manual failover is consensus by 'act of God'. Home-grown automatic failover tends to misbehave.","page":"pp. 364–365"},
+{"section":"Summary: problems equivalent to consensus","q":"Which of these is NOT listed as equivalent to consensus?","options":["Total order broadcast","Locks and leases","A uniqueness constraint","Read repair in a leaderless store"],"answer":3,"explain":"The list covers cas registers, atomic commit, total order broadcast, locks and leases, membership, and uniqueness constraints.","page":"p. 364"},
+{"section":"Summary: problems equivalent to consensus","q":"What does the author mean by saying a single leader 'kicks the can down the road'?","options":["Leaders postpone writes","Consensus is no longer needed for each write but is still needed to maintain and change leadership","Leaders push conflicts to clients","Leaders make the system eventually consistent"],"answer":1,"explain":"Consensus is still needed, just in a different place and less often.","page":"p. 365"}
+]</script>
+<script src="assets/quiz.js" defer></script>
+
+</main>
+</body>
+</html>

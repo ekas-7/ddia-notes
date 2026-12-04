@@ -16,6 +16,7 @@ Live site: https://ekas-7.github.io/ddia-notes/
 - [06 — Partitioning](chapter-06-partitioning.html)
 - [07 — Transactions](chapter-07-transactions.html)
 - [08 — The Trouble with Distributed Systems](chapter-08-distributed-trouble.html)
+- [09 — Consistency and Consensus](chapter-09-consistency-consensus.html)
 - [Quizzes](quizzes.html): 40+ questions per chapter, plus a mixed review
 
 ## Quizzes
