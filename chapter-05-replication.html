@@ -1,0 +1,620 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DDIA Ch5 Replication</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1d1d1f; --muted:#6b6b70; --line:#d9d6cf; --card:#fff;
+          --blue:#2f6fde; --blue-soft:#e8f0fd; --orange:#e2711d; --orange-soft:#fdf0e6; --green:#1f9d6b; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+          --bg:#17171a; --fg:#ececef; --muted:#a0a0a8; --line:#3a3a40; --card:#202024;
+          --blue:#6b9cf5; --blue-soft:#1f2a40; --orange:#f39a55; --orange-soft:#3a2a1d; --green:#3fc48f; } }
+  :root[data-theme="dark"] { --bg:#17171a; --fg:#ececef; --muted:#a0a0a8; --line:#3a3a40; --card:#202024;
+          --blue:#6b9cf5; --blue-soft:#1f2a40; --orange:#f39a55; --orange-soft:#3a2a1d; --green:#3fc48f; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:17px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:860px; margin:0 auto; padding:40px 16px 80px; }
+  header .src { color:var(--muted); font-size:15px; }
+  h1 { font-size:30px; line-height:1.25; margin:0 0 6px; }
+  h2 { font-size:22px; margin:44px 0 10px; padding-top:12px; border-top:1px solid var(--line); }
+  h3 { font-size:18px; margin:26px 0 6px; }
+  .tldr { background:var(--blue-soft); border-radius:10px; padding:14px 18px; margin:20px 0; }
+  .tldr ul { margin:6px 0 0; }
+  nav.toc { font-size:15px; color:var(--muted); margin:10px 0 0; }
+  nav.toc a { color:var(--blue); text-decoration:none; }
+  ul, ol { padding-left:20px; } li { margin:6px 0; }
+  a { color:var(--blue); }
+  .pg { color:var(--blue); font-size:14px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .trap { background:var(--orange-soft); border-left:4px solid var(--orange); padding:10px 14px; border-radius:6px; margin:12px 0; }
+  .note { color:var(--muted); font-size:15px; }
+  .flow { font-family:ui-monospace,Menlo,monospace; font-size:15px; }
+  code { font-family:ui-monospace,Menlo,monospace; font-size:15px; }
+  .tbl { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:15px; margin:12px 0; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  tr.hl td { background:var(--blue-soft); }
+  dl.terms dt { font-weight:600; } dl.terms dd { margin:0 0 8px; color:var(--muted); }
+  figure { margin:22px 0; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  figure svg { width:100%; height:auto; display:block; }
+  figcaption { color:var(--muted); font-size:14px; margin-top:8px; }
+  details { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px 14px; margin:8px 0; }
+  summary { cursor:pointer; font-weight:600; }
+  /* diagram parts */
+  .box { fill:var(--card); stroke:var(--line); stroke-width:2; }
+  .box.b { stroke:var(--blue); } .box.g { stroke:var(--green); } .box.o { stroke:var(--orange); }
+  .lbl { fill:var(--fg); font:600 15px system-ui,sans-serif; text-anchor:middle; }
+  .sub { fill:var(--muted); font:13px ui-monospace,Menlo,monospace; text-anchor:middle; }
+  .sub.o { fill:var(--orange); } .sub.b { fill:var(--blue); } .sub.g { fill:var(--green); }
+  .ttl { fill:var(--fg); font:700 16px system-ui,sans-serif; text-anchor:middle; letter-spacing:.04em; }
+  .w { stroke:var(--muted); stroke-width:2; fill:none; }
+  .w.b { stroke:var(--blue); } .w.o { stroke:var(--orange); } .w.g { stroke:var(--green); }
+  .life { stroke:var(--line); stroke-width:2; stroke-dasharray:4 5; fill:none; }
+  .life.o { stroke:var(--orange); stroke-dasharray:none; stroke-width:4; opacity:.6; }
+  .pulse { fill:var(--blue); filter:drop-shadow(0 0 6px var(--blue)); }
+  @media (prefers-reduced-motion: reduce) { .pulse { display:none; } }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="note"><a href="./">← All chapters</a></div>
+  <h1>Chapter 5 — Replication</h1>
+  <div class="src">Notes on <em>Designing Data-Intensive Applications</em>, Martin Kleppmann (O’Reilly, 2017) · Chapter 5, pp. 145–186. Page refs are the printed page numbers in your PDF.</div>
+  <nav class="toc">
+    <a href="#s1">1 Why replicate</a> · <a href="#s2">2 Leaders &amp; followers</a> · <a href="#s3">3 Node outages</a> ·
+    <a href="#s4">4 Replication logs</a> · <a href="#s5">5 Replication lag</a> · <a href="#s6">6 Multi-leader</a> ·
+    <a href="#s7">7 Leaderless</a> · <a href="#s8">8 Concurrent writes</a> · <a href="#s9">9 Terms</a> · <a href="#s10">10 Self-check</a>
+  </nav>
+</header>
+
+<div class="tldr"><strong>TL;DR</strong>
+  <ul>
+    <li>Replication is easy if data never changes. All the difficulty is in replicating <em>changes</em>. <span class="pg">p. 145</span></li>
+    <li>There are three algorithms: <strong>single-leader</strong>, <strong>multi-leader</strong> and <strong>leaderless</strong>. Single-leader is simple and has no conflicts. The other two cope better with faults and latency, but their consistency is weak. <span class="pg">p. 186</span></li>
+    <li>Asynchronous replication is fast, but replication lag causes anomalies. Guard against them with <em>read-your-writes</em>, <em>monotonic reads</em> and <em>consistent prefix reads</em>. <span class="pg">p. 187</span></li>
+    <li>Once more than one node accepts writes, you get conflicts. Detect them with version numbers or version vectors (happens-before), and merge them. Don't blindly use last-write-wins. <span class="pg">pp. 178–185</span></li>
+  </ul>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s1">1. Why replicate, and what's hard about it</h2>
+<ul>
+  <li><strong>Replication:</strong> keeping a copy of the same data on several machines connected by a network. <span class="pg">p. 145</span></li>
+  <li><strong>Reason 1, latency:</strong> keep data geographically close to users. <span class="pg">p. 145</span></li>
+  <li><strong>Reason 2, availability:</strong> keep working when some parts fail. <span class="pg">p. 145</span></li>
+  <li><strong>Reason 3, read throughput:</strong> scale out the machines that serve reads. <span class="pg">p. 145</span></li>
+  <li><strong>Reason 4, disconnected operation:</strong> keep working during a network interruption. This one is added in the summary. <span class="pg">p. 186</span></li>
+  <li><strong>Chapter assumption:</strong> every node holds the whole dataset. Partitioning comes in Ch. 6. <span class="pg">p. 145</span></li>
+  <li><strong>The real problem:</strong> handling <em>changes</em> to replicated data. Almost every distributed database uses one of three approaches: single-leader, multi-leader or leaderless. <span class="pg">pp. 145–146</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s2">2. Leaders and followers (single-leader replication)</h2>
+<ul>
+  <li><strong>Replica:</strong> any node that stores a copy of the database. Every write must reach every replica. <span class="pg">p. 146</span></li>
+  <li><strong>Leader (master / primary):</strong> the only node that accepts writes. It writes locally first. <span class="pg">p. 146</span></li>
+  <li><strong>Followers (read replicas / slaves / hot standbys):</strong> receive the leader's <em>replication log</em> (change stream) and apply the writes <em>in the same order</em>. <span class="pg">pp. 146–147</span></li>
+  <li><strong>Reads:</strong> can go to the leader or any follower. Writes go only to the leader. <span class="pg">p. 147</span></li>
+  <li><strong>Who uses it:</strong> PostgreSQL (9.0+), MySQL, Oracle Data Guard, SQL Server AlwaysOn, MongoDB, RethinkDB, Espresso, Kafka, RabbitMQ HA queues and DRBD. <span class="pg">p. 147</span></li>
+</ul>
+
+<figure>
+  <!-- canvas 800x260. Client x20 w130 (y110..170, cy140). Leader x230 w140 (cy140).
+       Followers x470 w140: F1 y40..100 (cy70), F2 y180..240 (cy210). Reader x660 w120 y180..240.
+       write: 150->228 @140. repl: 370->420, V to 70/210, ->468. read: 660->612 @210. -->
+  <svg viewBox="0 0 800 260" role="img" aria-label="Leader-based replication">
+    <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <rect class="box" x="20" y="110" width="130" height="60" rx="8"/>
+    <text class="lbl" x="85" y="137">User 1234</text><text class="sub" x="85" y="156">writes</text>
+    <rect class="box b" x="230" y="110" width="140" height="60" rx="8"/>
+    <text class="lbl" x="300" y="137">Leader</text><text class="sub" x="300" y="156">read-write</text>
+    <rect class="box" x="470" y="40" width="140" height="60" rx="8"/>
+    <text class="lbl" x="540" y="67">Follower</text><text class="sub" x="540" y="86">read-only</text>
+    <rect class="box" x="470" y="180" width="140" height="60" rx="8"/>
+    <text class="lbl" x="540" y="207">Follower</text><text class="sub" x="540" y="226">read-only</text>
+    <rect class="box" x="660" y="180" width="120" height="60" rx="8"/>
+    <text class="lbl" x="720" y="207">User 2345</text><text class="sub" x="720" y="226">reads</text>
+
+    <path class="w" d="M150 140 H228" marker-end="url(#ah)"/><text class="sub" x="189" y="130">write</text>
+    <path id="p-repl" class="w b" d="M370 140 H420 V70 H468" marker-end="url(#ah)"/>
+    <path class="w b" d="M420 140 V210 H468" marker-end="url(#ah)"/>
+    <text class="sub b" x="540" y="145">replication log</text>
+    <path class="w" d="M660 210 H612" marker-end="url(#ah)"/><text class="sub" x="636" y="200">read</text>
+    <circle class="pulse" r="6"><animateMotion dur="2s" repeatCount="indefinite"><mpath href="#p-repl"/></animateMotion></circle>
+  </svg>
+  <figcaption>Figure 1: All writes go through one leader, which streams changes to followers in order. Reads can go anywhere (after book Fig. 5-1).</figcaption>
+</figure>
+
+<h3>Synchronous vs asynchronous replication</h3>
+<ul>
+  <li><strong>Synchronous follower:</strong> the leader waits for its confirmation before it reports success. The follower is guaranteed up to date. <span class="pg">p. 147</span></li>
+  <li><strong>Asynchronous follower:</strong> the leader sends the change and doesn't wait. <span class="pg">p. 148</span></li>
+  <li><strong>Lag is unbounded:</strong> it is usually under a second, but it can be minutes during recovery, near capacity, or with network problems. <span class="pg">p. 148</span></li>
+  <li><strong>Why not all-sync:</strong> one slow or dead follower would block <em>all</em> writes. <span class="pg">p. 148</span></li>
+  <li><strong>Semi-synchronous:</strong> one follower is sync and the rest are async. If the sync one stalls, an async one is promoted to sync. The data is always on at least 2 nodes. <span class="pg">p. 148</span></li>
+  <li><strong>Fully async (common):</strong> the leader keeps accepting writes even if every follower lags. The price is durability. <span class="pg">p. 149</span></li>
+</ul>
+
+<figure>
+  <!-- canvas 800x350. lanes cx: Client 100, Leader 300, F1 500, F2 700. heads y16..60 w150.
+       msgs: 100 C->L; 140 L->F1; 170 L->F2; 200 F1->L ok; 240 L->C ok (anim); 320 F2->L ok -->
+  <svg viewBox="0 0 800 350" role="img" aria-label="Synchronous and asynchronous followers">
+    <defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <rect class="box" x="25" y="16" width="150" height="44" rx="8"/><text class="lbl" x="100" y="43">User 1234</text>
+    <rect class="box" x="225" y="16" width="150" height="44" rx="8"/><text class="lbl" x="300" y="43">Leader</text>
+    <rect class="box b" x="425" y="16" width="150" height="44" rx="8"/><text class="lbl" x="500" y="43">Follower 1 (sync)</text>
+    <rect class="box o" x="625" y="16" width="150" height="44" rx="8"/><text class="lbl" x="700" y="43">Follower 2 (async)</text>
+    <path class="life" d="M100 60 V340"/><path class="life" d="M300 60 V340"/><path class="life" d="M500 60 V340"/><path class="life" d="M700 60 V340"/>
+
+    <path class="w" d="M100 100 H298" marker-end="url(#ah2)"/><text class="sub" x="200" y="92">update picture</text>
+    <path class="w" d="M300 140 H498" marker-end="url(#ah2)"/><text class="sub" x="400" y="132">data change</text>
+    <path class="w" d="M300 170 H698" marker-end="url(#ah2)"/><text class="sub" x="600" y="162">data change</text>
+    <text class="sub" x="200" y="160">leader waits</text><text class="sub" x="200" y="176">for follower 1</text>
+    <path class="w b" d="M500 200 H302" marker-end="url(#ah2)"/><text class="sub b" x="400" y="192">ok</text>
+    <path id="p-ok" class="w b" d="M300 240 H102" marker-end="url(#ah2)"/><text class="sub b" x="200" y="232">ok, write confirmed</text>
+    <circle class="pulse" r="6"><animateMotion dur="1.8s" repeatCount="indefinite"><mpath href="#p-ok"/></animateMotion></circle>
+    <path class="w o" d="M700 320 H302" marker-end="url(#ah2)"/><text class="sub o" x="600" y="312">ok (much later)</text>
+  </svg>
+  <figcaption>Figure 2: The user gets "ok" only after the sync follower confirms. The async follower acknowledges whenever it gets there (after book Fig. 5-2).</figcaption>
+</figure>
+
+<div class="trap"><strong>The async-durability trap:</strong> in a fully async setup, a write the client was told is "ok" can still be <em>lost</em> if the leader dies before the write is replicated. Async is still nearly unavoidable with many followers or geo-distributed ones. <span class="pg">p. 149</span></div>
+
+<h3>Setting up a new follower (no downtime)</h3>
+<p class="flow">consistent snapshot of leader (no global lock) → copy to new node → request all changes since the snapshot's log position → apply backlog → "caught up" → keep streaming <span class="pg">p. 149</span></p>
+<ul>
+  <li><strong>Why not just copy files:</strong> the data changes during the copy, so different parts would come from different points in time. Locking the DB to copy defeats availability. <span class="pg">p. 149</span></li>
+  <li><strong>Log position names:</strong> PostgreSQL calls it the <em>log sequence number</em> and MySQL calls it <em>binlog coordinates</em>. Snapshot tools exist too, such as <code>innobackupex</code> for MySQL. <span class="pg">p. 149</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s3">3. Handling node outages</h2>
+<ul>
+  <li><strong>Goal:</strong> nodes can go down (faults, kernel patches, reboots) without the system going down. <span class="pg">p. 150</span></li>
+  <li><strong>Follower failure, catch-up recovery:</strong> the follower's local log knows the last transaction it processed. It reconnects and requests everything after that. <span class="pg">p. 150</span></li>
+  <li><strong>Leader failure, failover:</strong> promote a follower, point clients at it, and make the other followers consume from it. Failover can be manual or automatic. <span class="pg">p. 150</span></li>
+</ul>
+<p class="flow">detect failure (timeout, e.g. 30 s) → choose new leader (election or controller; most up-to-date replica is best) → reconfigure clients + force old leader to become a follower <span class="pg">pp. 150–151</span></p>
+<p class="note">Note: choosing a leader is a <em>consensus</em> problem. The book covers it in Ch. 9. <span class="pg">p. 151</span></p>
+
+<h3>What goes wrong in failover</h3>
+<div class="trap"><strong>Lost async writes:</strong> the new leader may lack the old leader's last writes. When the old leader returns, its unreplicated writes are usually just <em>discarded</em>, which breaks durability. <span class="pg">p. 151</span></div>
+<div class="trap"><strong>The GitHub primary-key trap:</strong> a lagging MySQL follower was promoted. Its auto-increment counter was behind, so it <em>re-used</em> primary keys that were also stored in Redis. Private data was shown to the wrong users. Discarding writes is especially dangerous when outside systems depend on the DB. <span class="pg">p. 151</span></div>
+<div class="trap"><strong>Split brain:</strong> two nodes both believe they are leader and both accept writes, so data is lost or corrupted. Fencing (<em>STONITH</em>) shuts one node down, but a badly designed mechanism can shut down <em>both</em>. <span class="pg">p. 151</span></div>
+<div class="trap"><strong>The timeout dilemma:</strong> a long timeout means slow recovery. A short timeout means needless failovers during load spikes or network glitches, which makes a struggling system worse. Some teams prefer manual failover for this reason. <span class="pg">pp. 151–152</span></div>
+
+<!-- ============================================================ -->
+<h2 id="s4">4. How replication logs are implemented</h2>
+<div class="tbl"><table>
+  <tr><th>Method</th><th>What is shipped</th><th>Pros / cons</th><th>Used by</th></tr>
+  <tr><td>Statement-based <span class="pg">p. 152</span></td><td>Each SQL <code>INSERT/UPDATE/DELETE</code> is re-executed on followers</td><td>Compact. Breaks with non-determinism (<code>NOW()</code>, <code>RAND()</code>), autoincrement or order-dependent statements, and side effects (triggers, UDFs)</td><td>MySQL &lt; 5.1; VoltDB (requires deterministic txns)</td></tr>
+  <tr><td>WAL shipping <span class="pg">p. 153</span></td><td>The storage engine's own append-only log (bytes in disk blocks)</td><td>Exact copy, but tightly coupled to the storage format. Leader and followers usually can't run different versions, so upgrades need downtime</td><td>PostgreSQL, Oracle</td></tr>
+  <tr class="hl"><td>Logical (row-based) log ★ <span class="pg">pp. 153–154</span></td><td>Row-level records: inserted row's new values, deleted row's key, updated row's key + new values, then a commit record</td><td>Decoupled from the engine, backward compatible, allows rolling upgrades, and is easy for outside systems to parse (<em>change data capture</em>)</td><td>MySQL binlog (row-based)</td></tr>
+  <tr><td>Trigger-based <span class="pg">pp. 154–155</span></td><td>Application code (triggers/stored procs) logs changes into a table that an external process reads</td><td>Most flexible (subsets, cross-DB, custom conflict logic). Higher overhead and more bugs</td><td>Databus (Oracle), Bucardo (Postgres); GoldenGate reads the log</td></tr>
+</table></div>
+<div class="trap"><strong>The version-lock trap:</strong> if the replication protocol allows a newer version on followers, you can upgrade with zero downtime (<span class="flow">upgrade followers → fail over to one</span>). WAL shipping usually doesn't allow this. <span class="pg">p. 153</span></div>
+
+<!-- ============================================================ -->
+<h2 id="s5">5. Problems with replication lag</h2>
+<ul>
+  <li><strong>Read-scaling architecture:</strong> for read-heavy web workloads, add many followers and spread reads across them. This only works with <em>async</em> replication. <span class="pg">p. 155</span></li>
+  <li><strong>Eventual consistency:</strong> stop writing and wait, and followers will catch up. "Eventually" is deliberately vague, because there is no bound on the lag. <span class="pg">p. 155</span></li>
+  <li><strong>Replication lag:</strong> the delay between a write on the leader and its appearance on a follower. It's normally a fraction of a second, and seconds or minutes under stress. <span class="pg">p. 155</span></li>
+</ul>
+
+<h3>Anomaly 1: not seeing your own write, so you need read-after-write consistency</h3>
+<figure>
+  <!-- canvas 800x320. lanes: User 100, Leader 300, F1 500, F2 700.
+       100 U->L insert; 130 L->U ok; 160 L->F1 insert; 205 U->F2 select (orange); 240 F2->U no results (orange); 285 L->F2 insert (late) -->
+  <svg viewBox="0 0 800 310" role="img" aria-label="Read after write anomaly">
+    <defs><marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <rect class="box" x="25" y="16" width="150" height="44" rx="8"/><text class="lbl" x="100" y="43">User 1234</text>
+    <rect class="box b" x="225" y="16" width="150" height="44" rx="8"/><text class="lbl" x="300" y="43">Leader</text>
+    <rect class="box" x="425" y="16" width="150" height="44" rx="8"/><text class="lbl" x="500" y="43">Follower 1</text>
+    <rect class="box o" x="625" y="16" width="150" height="44" rx="8"/><text class="lbl" x="700" y="43">Follower 2 (lagging)</text>
+    <path class="life" d="M100 60 V300"/><path class="life" d="M300 60 V300"/><path class="life" d="M500 60 V300"/><path class="life" d="M700 60 V300"/>
+    <path class="w" d="M100 100 H298" marker-end="url(#ah3)"/><text class="sub" x="200" y="92">insert comment</text>
+    <path class="w" d="M300 130 H102" marker-end="url(#ah3)"/><text class="sub" x="200" y="122">insert ok</text>
+    <path class="w" d="M300 160 H498" marker-end="url(#ah3)"/><text class="sub" x="400" y="152">insert…</text>
+    <path class="w o" d="M100 205 H698" marker-end="url(#ah3)"/><text class="sub o" x="600" y="197">select my comment</text>
+    <path class="w o" d="M700 240 H102" marker-end="url(#ah3)"/><text class="sub o" x="600" y="232">no results!</text>
+    <path class="w" d="M300 285 H698" marker-end="url(#ah3)"/><text class="sub" x="600" y="277">insert… (late)</text>
+  </svg>
+  <figcaption>Figure 3: The user writes, then reads from a lagging follower, and their comment seems lost (after book Fig. 5-3).</figcaption>
+</figure>
+<ul>
+  <li><strong>Guarantee:</strong> a user always sees updates <em>they themselves</em> submitted. It promises nothing about other users' updates. <span class="pg">p. 156</span></li>
+  <li><strong>Fix A, read owned data from the leader:</strong> for example, always read your own profile from the leader and other people's from followers. <span class="pg">pp. 156–157</span></li>
+  <li><strong>Fix B, time window:</strong> read from the leader for 1 minute after the user's last update, or avoid followers that are more than 1 minute behind. <span class="pg">p. 157</span></li>
+  <li><strong>Fix C, client remembers its last write timestamp:</strong> serve the read only from a replica caught up to that point, otherwise use another replica or wait. A logical timestamp (log sequence number) is safer than a wall clock. <span class="pg">p. 157</span></li>
+  <li><strong>Multi-datacenter:</strong> requests that need the leader must be routed to the leader's datacenter. <span class="pg">p. 157</span></li>
+  <li><strong>Cross-device read-after-write:</strong> the "last write" metadata must be centralized, and all of a user's devices may need routing to the same datacenter. <span class="pg">pp. 157–158</span></li>
+</ul>
+
+<h3>Anomaly 2: time going backwards, so you need monotonic reads</h3>
+<figure>
+  <!-- canvas 800x330. lanes cx: U1 80, Leader 240, F1 400, F2 560, U2 720 (heads w140).
+       100 U1->L insert; 130 L->F1; 170 U2->F1 select; 200 F1->U2 1 result (blue); 240 U2->F2 select; 270 F2->U2 no results (orange); 305 L->F2 late -->
+  <svg viewBox="0 0 800 330" role="img" aria-label="Monotonic reads anomaly">
+    <defs><marker id="ah4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <rect class="box" x="12" y="16" width="136" height="44" rx="8"/><text class="lbl" x="80" y="43">User 1234</text>
+    <rect class="box b" x="172" y="16" width="136" height="44" rx="8"/><text class="lbl" x="240" y="43">Leader</text>
+    <rect class="box" x="332" y="16" width="136" height="44" rx="8"/><text class="lbl" x="400" y="43">Follower 1</text>
+    <rect class="box o" x="492" y="16" width="136" height="44" rx="8"/><text class="lbl" x="560" y="43">Follower 2</text>
+    <rect class="box" x="652" y="16" width="136" height="44" rx="8"/><text class="lbl" x="720" y="43">User 2345</text>
+    <path class="life" d="M80 60 V320"/><path class="life" d="M240 60 V320"/><path class="life" d="M400 60 V320"/><path class="life" d="M560 60 V320"/><path class="life" d="M720 60 V320"/>
+    <path class="w" d="M80 100 H238" marker-end="url(#ah4)"/><text class="sub" x="160" y="92">insert comment</text>
+    <path class="w" d="M240 130 H398" marker-end="url(#ah4)"/><text class="sub" x="320" y="122">insert…</text>
+    <path class="w" d="M720 170 H402" marker-end="url(#ah4)"/><text class="sub" x="640" y="162">select</text>
+    <path class="w b" d="M400 200 H718" marker-end="url(#ah4)"/><text class="sub b" x="640" y="192">1 result</text>
+    <path class="w" d="M720 240 H562" marker-end="url(#ah4)"/><text class="sub" x="640" y="232">select (refresh)</text>
+    <path class="w o" d="M560 270 H718" marker-end="url(#ah4)"/><text class="sub o" x="640" y="262">no results!</text>
+    <path class="w" d="M240 305 H558" marker-end="url(#ah4)"/><text class="sub" x="400" y="297">insert… (late)</text>
+  </svg>
+  <figcaption>Figure 4: The same query hits a fresh replica and then a stale one, so the comment appears and then disappears (after book Fig. 5-4).</figcaption>
+</figure>
+<ul>
+  <li><strong>Guarantee:</strong> if one user reads in sequence, they never see older data after newer data. It's weaker than strong consistency and stronger than eventual consistency. <span class="pg">p. 158</span></li>
+  <li><strong>Fix, sticky replica:</strong> each user always reads from the same replica, for example chosen by a hash of the user ID. If that replica fails, rerouting is needed. <span class="pg">p. 158</span></li>
+</ul>
+
+<h3>Anomaly 3: the answer appears before the question, so you need consistent prefix reads</h3>
+<ul>
+  <li><strong>Setup:</strong> Mr Poons asks Mrs Cake a question and she answers. Her partition replicates fast and his replicates slowly. An observer sees the <em>answer before the question</em>, which violates causality. <span class="pg">pp. 159–160</span></li>
+  <li><strong>Guarantee:</strong> if writes happen in some order, every reader sees them in that order. <span class="pg">p. 160</span></li>
+  <li><strong>Mainly a problem with partitioned (sharded) databases:</strong> partitions are independent, so there's no global write order. <span class="pg">p. 160</span></li>
+  <li><strong>Fix:</strong> write causally related data to the same partition. In general it needs distributed transactions (Ch. 7). <span class="pg">p. 160</span></li>
+</ul>
+
+<div class="tbl"><table>
+  <tr><th>Guarantee</th><th>Prevents</th><th>Typical fix</th></tr>
+  <tr><td>Read-after-write</td><td>My own write seems to vanish</td><td>Read from the leader for owned or recent data, or track the last-write position</td></tr>
+  <tr><td>Monotonic reads</td><td>Data appears and then disappears</td><td>Pin each user to one replica (hash of user ID)</td></tr>
+  <tr><td>Consistent prefix</td><td>Effect seen before cause</td><td>Put causally related writes in one partition, or use transactions</td></tr>
+</table></div>
+<div class="trap"><strong>The "pretend it's synchronous" trap:</strong> ask yourself what happens if lag grows to minutes or hours. If users would suffer, design for a stronger guarantee. Faking synchronous behavior on an async system causes problems later. Application-level workarounds are complex and easy to get wrong, which is why transactions exist. <span class="pg">pp. 160–161</span></div>
+
+<!-- ============================================================ -->
+<h2 id="s6">6. Multi-leader replication</h2>
+<ul>
+  <li><strong>The single-leader weakness:</strong> if you can't reach the leader, you can't write. <span class="pg">p. 161</span></li>
+  <li><strong>Multi-leader (master-master / active-active):</strong> several nodes accept writes, and each leader is also a follower of the others. <span class="pg">p. 161</span></li>
+  <li><strong>Rule of thumb:</strong> it rarely makes sense inside a single datacenter. <span class="pg">p. 161</span></li>
+</ul>
+
+<h3>Use cases</h3>
+<ul>
+  <li><strong>Multi-datacenter:</strong> one leader per datacenter, normal leader-follower inside each, and async leader-to-leader between them. Tools: Tungsten (MySQL), BDR (Postgres), GoldenGate (Oracle). <span class="pg">pp. 162–163</span></li>
+  <li><strong>Clients with offline operation:</strong> every device (for example a calendar on phone and laptop) is a local leader, and sync is async multi-leader with lag of hours or days. Each device is effectively a "datacenter" on a very unreliable network. CouchDB is built for this. <span class="pg">pp. 163–164</span></li>
+  <li><strong>Collaborative editing (Etherpad, Google Docs):</strong> each edit applies locally and replicates async. Locking the document is the single-leader equivalent. Tiny lock-free changes such as keystrokes bring every multi-leader problem. <span class="pg">p. 164</span></li>
+</ul>
+<div class="tbl"><table>
+  <tr><th>Across datacenters</th><th>Single-leader</th><th>Multi-leader</th></tr>
+  <tr><td>Performance</td><td>Every write crosses the internet to the leader's DC</td><td>Writes are local and replicated async, so inter-DC delay is hidden</td></tr>
+  <tr><td>DC outage</td><td>Failover promotes a follower in another DC</td><td>Each DC keeps running and catches up later</td></tr>
+  <tr><td>Network problems</td><td>Very sensitive to the inter-DC link</td><td>Tolerates temporary interruptions</td></tr>
+</table></div>
+<p class="note">Source: <span class="pg">pp. 162–163</span>. The big downside is that the same data can be modified concurrently in two DCs, so you need conflict resolution. Multi-leader is also often retrofitted, so autoincrement keys, triggers and constraints can misbehave. It is "dangerous territory" to avoid when possible. <span class="pg">p. 163</span></p>
+
+<h3>Handling write conflicts</h3>
+<figure>
+  <!-- canvas 800x300. lanes: User1 100, L1 300, L2 500, User2 700.
+       100: U1->L1 title=B, U2->L2 title=C; 135 oks; 180 L1->L2 A->B; 215 L2->L1 A->C; conflict boxes y245..283 -->
+  <svg viewBox="0 0 800 300" role="img" aria-label="Multi-leader write conflict">
+    <defs><marker id="ah5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <rect class="box" x="25" y="16" width="150" height="44" rx="8"/><text class="lbl" x="100" y="43">User 1</text>
+    <rect class="box b" x="225" y="16" width="150" height="44" rx="8"/><text class="lbl" x="300" y="43">Leader 1</text>
+    <rect class="box b" x="425" y="16" width="150" height="44" rx="8"/><text class="lbl" x="500" y="43">Leader 2</text>
+    <rect class="box" x="625" y="16" width="150" height="44" rx="8"/><text class="lbl" x="700" y="43">User 2</text>
+    <path class="life" d="M100 60 V290"/><path class="life" d="M300 60 V245"/><path class="life" d="M500 60 V245"/><path class="life" d="M700 60 V290"/>
+    <text class="sub" x="400" y="82">page 123: title = A</text>
+    <path class="w" d="M100 105 H298" marker-end="url(#ah5)"/><text class="sub" x="200" y="97">set title = B</text>
+    <path class="w" d="M700 105 H502" marker-end="url(#ah5)"/><text class="sub" x="600" y="97">set title = C</text>
+    <path class="w" d="M300 135 H102" marker-end="url(#ah5)"/><text class="sub" x="200" y="127">ok</text>
+    <path class="w" d="M500 135 H698" marker-end="url(#ah5)"/><text class="sub" x="600" y="127">ok</text>
+    <path class="w" d="M300 180 H498" marker-end="url(#ah5)"/><text class="sub" x="400" y="172">change A → B</text>
+    <path class="w" d="M500 215 H302" marker-end="url(#ah5)"/><text class="sub" x="400" y="207">change A → C</text>
+    <rect class="box o" x="225" y="245" width="150" height="38" rx="8"/><text class="lbl" x="300" y="269">conflict!</text>
+    <rect class="box o" x="425" y="245" width="150" height="38" rx="8"/><text class="lbl" x="500" y="269">conflict!</text>
+  </svg>
+  <figcaption>Figure 5: Both writes succeed locally. The conflict is only found later, during async replication, when it's too late to ask the user (after book Fig. 5-7).</figcaption>
+</figure>
+<ul>
+  <li><strong>Async detection:</strong> both writes succeed and the conflict is found later. Making detection synchronous throws away the main benefit of multi-leader, so you might as well use single-leader. <span class="pg">p. 165</span></li>
+  <li><strong>Conflict avoidance (most recommended):</strong> route all writes for a record to the same leader, for example a user's "home" datacenter. It breaks down when the home must change (DC failure, the user moves). <span class="pg">pp. 165–166</span></li>
+  <li><strong>Converge:</strong> every replica must reach the <em>same</em> final value. Applying writes in arrival order would leave C on leader 1 and B on leader 2. <span class="pg">p. 166</span></li>
+</ul>
+<div class="tbl"><table>
+  <tr><th>Convergent resolution</th><th>How</th><th>Cost</th></tr>
+  <tr><td>Last write wins (LWW)</td><td>Highest unique ID or timestamp wins</td><td>Data loss, and popular anyway</td></tr>
+  <tr><td>Replica priority</td><td>Higher-numbered replica wins</td><td>Data loss</td></tr>
+  <tr><td>Merge values</td><td>For example, sort and concatenate to get "B/C"</td><td>Odd results</td></tr>
+  <tr class="hl"><td>Record the conflict ★</td><td>Keep all versions in a data structure and resolve later in application code, perhaps by asking the user</td><td>App complexity, but no loss</td></tr>
+</table></div>
+<p class="note">Source: <span class="pg">p. 166</span></p>
+<ul>
+  <li><strong>Custom logic on write:</strong> a handler runs in the background when a conflict is detected (Bucardo uses Perl snippets). It must be fast and can't prompt a user. <span class="pg">p. 167</span></li>
+  <li><strong>Custom logic on read:</strong> all versions are stored and returned on the next read. The app or user resolves them and writes back (CouchDB). <span class="pg">p. 167</span></li>
+  <li><strong>Granularity:</strong> conflicts are resolved per row or document, not per transaction. <span class="pg">p. 167</span></li>
+  <li><strong>Automatic resolution research:</strong> <em>CRDTs</em> (sets, maps, counters; Riak 2.0), <em>mergeable persistent data structures</em> (git-like three-way merge), and <em>operational transformation</em> (Etherpad and Google Docs, for ordered lists like text). <span class="pg">pp. 167–168</span></li>
+</ul>
+<div class="trap"><strong>The Amazon cart trap:</strong> a conflict handler kept items <em>added</em> to the cart but not items <em>removed</em>, so deleted items came back. Custom resolution code is error-prone. <span class="pg">p. 167</span></div>
+<div class="trap"><strong>Subtle conflicts:</strong> two bookings of the same meeting room on two different leaders. Each passed its own availability check, so neither field "collides", but the invariant is broken. There's no ready-made answer to this. <span class="pg">p. 168</span></div>
+
+<h3>Replication topologies</h3>
+<figure>
+  <!-- canvas 800x240. node r=22.
+       (a) circular nodes (80,85),(180,85),(180,185),(80,185) clockwise arrows.
+       (b) star centre (400,135); leaves (400,60),(480,135),(400,210),(320,135).
+       (c) all-to-all (620,85),(720,85),(720,185),(620,185), bidirectional incl. diagonals. -->
+  <svg viewBox="0 0 800 240" role="img" aria-label="Circular, star and all-to-all topologies">
+    <defs><marker id="ah6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <text class="ttl" x="130" y="30">(a) CIRCULAR</text>
+    <text class="ttl" x="400" y="30">(b) STAR</text>
+    <text class="ttl" x="670" y="30">(c) ALL-TO-ALL</text>
+    <g>
+      <circle class="box o" cx="80" cy="85" r="22"/><circle class="box o" cx="180" cy="85" r="22"/>
+      <circle class="box o" cx="180" cy="185" r="22"/><circle class="box o" cx="80" cy="185" r="22"/>
+      <path class="w" d="M102 85 H156" marker-end="url(#ah6)"/><path class="w" d="M180 107 V161" marker-end="url(#ah6)"/>
+      <path class="w" d="M158 185 H104" marker-end="url(#ah6)"/><path class="w" d="M80 163 V109" marker-end="url(#ah6)"/>
+    </g>
+    <g>
+      <circle class="box o" cx="400" cy="135" r="22"/><text class="sub" x="400" y="139">root</text>
+      <circle class="box" cx="400" cy="60" r="18"/><circle class="box" cx="480" cy="135" r="18"/>
+      <circle class="box" cx="400" cy="210" r="18"/><circle class="box" cx="320" cy="135" r="18"/>
+      <path class="w" d="M400 113 V80" marker-end="url(#ah6)"/><path class="w" d="M422 135 H460" marker-end="url(#ah6)"/>
+      <path class="w" d="M400 157 V190" marker-end="url(#ah6)"/><path class="w" d="M378 135 H340" marker-end="url(#ah6)"/>
+    </g>
+    <g>
+      <circle class="box b" cx="620" cy="85" r="22"/><circle class="box b" cx="720" cy="85" r="22"/>
+      <circle class="box b" cx="720" cy="185" r="22"/><circle class="box b" cx="620" cy="185" r="22"/>
+      <path class="w b" d="M644 85 H696" marker-start="url(#ah6)" marker-end="url(#ah6)"/>
+      <path class="w b" d="M644 185 H696" marker-start="url(#ah6)" marker-end="url(#ah6)"/>
+      <path class="w b" d="M620 109 V161" marker-start="url(#ah6)" marker-end="url(#ah6)"/>
+      <path class="w b" d="M720 109 V161" marker-start="url(#ah6)" marker-end="url(#ah6)"/>
+      <path class="w b" d="M638 103 L702 167" marker-start="url(#ah6)" marker-end="url(#ah6)"/>
+      <path class="w b" d="M702 103 L638 167" marker-start="url(#ah6)" marker-end="url(#ah6)"/>
+    </g>
+  </svg>
+  <figcaption>Figure 6: Orange nodes mark topologies where a single failed node can stop replication. All-to-all has no single point of failure, but messages can overtake each other (after book Fig. 5-8).</figcaption>
+</figure>
+<ul>
+  <li><strong>Topology:</strong> the communication paths that writes travel between leaders. MySQL defaults to <em>circular</em>. A star can be generalized to a tree. <span class="pg">pp. 168–169</span></li>
+  <li><strong>Loop prevention:</strong> each write is tagged with the IDs of the nodes it has passed through. A node ignores writes tagged with its own ID. <span class="pg">p. 169</span></li>
+  <li><strong>Circular/star weakness:</strong> one failed node interrupts the flow, and rerouting is usually manual. <span class="pg">p. 169</span></li>
+</ul>
+<div class="trap"><strong>The overtaking trap (all-to-all):</strong> client A inserts on leader 1 and client B updates that row on leader 3. Leader 2 may get the <em>update before the insert</em>. Timestamps can't fix this because clocks aren't in sync. You need <em>version vectors</em>. At the time of writing, PostgreSQL BDR had no causal ordering and Tungsten didn't detect conflicts at all, so test your DB's real guarantees. <span class="pg">p. 170</span></div>
+
+<!-- ============================================================ -->
+<h2 id="s7">7. Leaderless replication (Dynamo-style)</h2>
+<ul>
+  <li><strong>No leader:</strong> any replica accepts writes directly, either from the client or through a coordinator that <em>doesn't</em> enforce write order. <span class="pg">p. 171</span></li>
+  <li><strong>Lineage:</strong> Amazon's in-house Dynamo inspired Riak, Cassandra and Voldemort. AWS DynamoDB is different: it is single-leader. <span class="pg">p. 171</span></li>
+  <li><strong>No failover:</strong> the client sends the write to all replicas in parallel. If enough of them acknowledge, it succeeds and a down node simply misses the write. <span class="pg">p. 171</span></li>
+  <li><strong>Reads also go to several nodes:</strong> version numbers decide which response is newest. <span class="pg">p. 172</span></li>
+</ul>
+
+<figure>
+  <!-- canvas 800x390. lanes: U1 75, R1 235, R2 395, R3 555, U2 715 (heads w140).
+       writes y95->R1, 115->R2, 135->R3 (fails x530). oks 165,185. R3 offline life y70..215.
+       reads 240->R3, 255->R2, 270->R1. replies 290 R3 v6, 315 R2 v7, 340 R1 v7. repair 365 U2->R3 -->
+  <svg viewBox="0 0 800 390" role="img" aria-label="Quorum write, quorum read and read repair">
+    <defs><marker id="ah7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <rect class="box" x="5" y="16" width="140" height="44" rx="8"/><text class="lbl" x="75" y="43">User 1234</text>
+    <rect class="box" x="165" y="16" width="140" height="44" rx="8"/><text class="lbl" x="235" y="43">Replica 1</text>
+    <rect class="box" x="325" y="16" width="140" height="44" rx="8"/><text class="lbl" x="395" y="43">Replica 2</text>
+    <rect class="box o" x="485" y="16" width="140" height="44" rx="8"/><text class="lbl" x="555" y="43">Replica 3</text>
+    <rect class="box" x="645" y="16" width="140" height="44" rx="8"/><text class="lbl" x="715" y="43">User 2345</text>
+    <path class="life" d="M75 60 V380"/><path class="life" d="M235 60 V380"/><path class="life" d="M395 60 V380"/>
+    <path class="life" d="M555 60 V380"/><path class="life o" d="M555 70 V215"/><path class="life" d="M715 60 V380"/>
+    <text class="sub o" x="600" y="150">offline</text>
+
+    <text class="sub" x="155" y="85">write v7 to all 3</text>
+    <path class="w" d="M75 95 H233" marker-end="url(#ah7)"/>
+    <path class="w" d="M75 115 H393" marker-end="url(#ah7)"/>
+    <path class="w o" d="M75 135 H530"/><text class="sub o" x="542" y="140">✕</text>
+    <path class="w" d="M235 165 H77" marker-end="url(#ah7)"/><text class="sub" x="155" y="160">ok</text>
+    <path class="w" d="M395 185 H77" marker-end="url(#ah7)"/><text class="sub" x="315" y="180">ok</text>
+    <text class="sub b" x="155" y="208">2 oks: success (w = 2)</text>
+
+    <text class="sub" x="635" y="232">read from all 3</text>
+    <path class="w" d="M715 240 H557" marker-end="url(#ah7)"/>
+    <path class="w" d="M715 255 H397" marker-end="url(#ah7)"/>
+    <path class="w" d="M715 270 H237" marker-end="url(#ah7)"/>
+    <path class="w o" d="M555 290 H713" marker-end="url(#ah7)"/><text class="sub o" x="635" y="284">v6 (stale)</text>
+    <path class="w" d="M395 315 H713" marker-end="url(#ah7)"/><text class="sub" x="475" y="308">v7</text>
+    <path class="w" d="M235 340 H713" marker-end="url(#ah7)"/><text class="sub" x="315" y="333">v7</text>
+    <path id="p-repair" class="w b" d="M715 368 H557" marker-end="url(#ah7)"/><text class="sub b" x="635" y="361">read repair: write v7</text>
+    <circle class="pulse" r="6"><animateMotion dur="1.6s" repeatCount="indefinite"><mpath href="#p-repair"/></animateMotion></circle>
+  </svg>
+  <figcaption>Figure 7: The write succeeds with 2 of 3 acks while replica 3 is down. A later reader sees the stale v6, keeps the newer v7, and writes it back to replica 3 (after book Fig. 5-10).</figcaption>
+</figure>
+
+<h3>Catching up: read repair and anti-entropy</h3>
+<ul>
+  <li><strong>Read repair:</strong> the client spots a stale response during a parallel read and writes the newer value back. It works well for frequently read values. <span class="pg">p. 172</span></li>
+  <li><strong>Anti-entropy:</strong> a background process compares replicas and copies missing data. There's no ordering and there may be significant delay. <span class="pg">p. 173</span></li>
+  <li><strong>Missing anti-entropy:</strong> Voldemort had none, so rarely read values may live on fewer replicas, which reduces durability. <span class="pg">p. 173</span></li>
+</ul>
+
+<h3>Quorums: w + r &gt; n</h3>
+<figure>
+  <!-- canvas 800x250. replicas w120 h60 y100, x=40,190,340,490,640 (cx 100,250,400,550,700).
+       write bracket over x40..460 at y70; read bracket under x340..760 at y190. -->
+  <svg viewBox="0 0 800 250" role="img" aria-label="Quorum overlap with n=5, w=3, r=3">
+    <path class="w b" d="M40 82 V70 H460 V82"/><text class="sub b" x="250" y="60">write succeeds on w = 3</text>
+    <rect class="box" x="40" y="100" width="120" height="60" rx="8"/><text class="lbl" x="100" y="135">Replica 1</text>
+    <rect class="box" x="190" y="100" width="120" height="60" rx="8"/><text class="lbl" x="250" y="135">Replica 2</text>
+    <rect class="box g" x="340" y="100" width="120" height="60" rx="8"/><text class="lbl" x="400" y="128">Replica 3</text><text class="sub g" x="400" y="148">overlap</text>
+    <rect class="box" x="490" y="100" width="120" height="60" rx="8"/><text class="lbl" x="550" y="135">Replica 4</text>
+    <rect class="box" x="640" y="100" width="120" height="60" rx="8"/><text class="lbl" x="700" y="135">Replica 5</text>
+    <path class="w g" d="M340 178 V190 H760 V178"/><text class="sub g" x="550" y="212">read queries r = 3</text>
+    <text class="sub" x="400" y="240">n = 5 replicas · 3 + 3 &gt; 5, so they must share a node</text>
+  </svg>
+  <figcaption>Figure 8: If w + r &gt; n, the nodes you read from and the nodes that took the write must overlap. At least one read reply is the latest value (after book Fig. 5-11).</figcaption>
+</figure>
+<ul>
+  <li><strong>Notation:</strong> <code>n</code> replicas, a write needs <code>w</code> acks, and a read queries <code>r</code> nodes. These are the minimum "votes" for validity. <span class="pg">p. 173</span></li>
+  <li><strong>Common config:</strong> odd <code>n</code> (3 or 5) and <code>w = r = ⌈(n+1)/2⌉</code>. A read-heavy workload might use <code>w = n, r = 1</code>, which makes reads fast but lets one dead node block all writes. <span class="pg">p. 173</span></li>
+  <li><strong>Tolerance:</strong> w &lt; n means writes survive a down node, and r &lt; n means reads do. n=3/w=2/r=2 tolerates 1 down node, and n=5/w=3/r=3 tolerates 2. <span class="pg">p. 174</span></li>
+  <li><strong>All n are always contacted:</strong> w and r only set how many replies you <em>wait</em> for. The cause of a failure (crash, full disk, network) doesn't matter. <span class="pg">p. 174</span></li>
+  <li><strong>More nodes than n:</strong> a cluster can have more than n nodes. Each value lives on n of them, which allows partitioning (Ch. 6). <span class="pg">p. 174</span></li>
+  <li><strong>w + r ≤ n:</strong> lower latency and higher availability, but stale reads are more likely. <span class="pg">p. 175</span></li>
+</ul>
+
+<h3>Limits of quorum consistency: stale reads can still happen even with w + r &gt; n</h3>
+<ul>
+  <li><strong>Sloppy quorum:</strong> the w writes and the r reads may land on different nodes, so there's no guaranteed overlap. <span class="pg">p. 175</span></li>
+  <li><strong>Concurrent writes:</strong> the order is unclear. With LWW, clock skew loses writes. <span class="pg">p. 175</span></li>
+  <li><strong>Write concurrent with a read:</strong> the read may return the old or the new value. <span class="pg">p. 175</span></li>
+  <li><strong>Partially failed write:</strong> if the write reached fewer than w nodes it's reported failed, but it is <em>not rolled back</em>, so later reads may see it. <span class="pg">p. 175</span></li>
+  <li><strong>Restoring from a stale replica:</strong> a failed node restored from old data can push the count of new-value copies below w. <span class="pg">p. 175</span></li>
+  <li><strong>Timing edge cases:</strong> see "Linearizability and quorums". <span class="pg">p. 176</span></li>
+</ul>
+<div class="trap"><strong>The quorum-as-guarantee trap:</strong> w and r tune the <em>probability</em> of stale reads. They aren't absolute guarantees. You usually do <em>not</em> get read-your-writes, monotonic reads or consistent prefix. Stronger guarantees need transactions or consensus (Ch. 7, 9). <span class="pg">p. 176</span></div>
+<ul>
+  <li><strong>Monitoring staleness:</strong> with a leader, lag = leader log position − follower log position. Leaderless systems have no fixed order, which makes this hard. With read repair only, rarely read values can be "ancient". Measure "eventual". <span class="pg">p. 176</span></li>
+</ul>
+
+<h3>Sloppy quorums and hinted handoff</h3>
+<ul>
+  <li><strong>Problem:</strong> a network cut can leave a client unable to reach w or r of a key's <em>home</em> nodes, even though other nodes are reachable. <span class="pg">p. 177</span></li>
+  <li><strong>Sloppy quorum:</strong> accept the write on any w reachable nodes, even ones outside the key's n home nodes. It's like sleeping on a neighbour's couch when you're locked out. <span class="pg">p. 177</span></li>
+  <li><strong>Hinted handoff:</strong> once the network heals, those nodes forward the writes to the proper home nodes. <span class="pg">p. 177</span></li>
+  <li><strong>Defaults:</strong> enabled in Riak, disabled in Cassandra and Voldemort. <span class="pg">p. 178</span></li>
+</ul>
+<div class="trap"><strong>A sloppy quorum isn't a quorum:</strong> it only guarantees durability (the data is on w nodes <em>somewhere</em>). A read of r nodes may not see it until hinted handoff finishes. <span class="pg">pp. 177–178</span></div>
+<ul>
+  <li><strong>Multi-datacenter, leaderless:</strong> Cassandra and Voldemort count n across all DCs, send each write everywhere, and wait for a quorum in the <em>local</em> DC only. Riak keeps n inside one DC and replicates across DCs asynchronously, similar to multi-leader. <span class="pg">p. 178</span></li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="s8">8. Detecting concurrent writes</h2>
+<ul>
+  <li><strong>The problem:</strong> concurrent writes to the same key arrive in different orders at different nodes, through network delays and partial failures. If each node just overwrites, the replicas end up <em>permanently</em> inconsistent. Conflicts can also come from read repair and hinted handoff. <span class="pg">pp. 178–179</span></li>
+  <li><strong>The warning:</strong> most implementations are poor. To avoid losing data, you need to know your database's conflict handling internals. <span class="pg">p. 179</span></li>
+</ul>
+
+<h3>Last write wins (LWW)</h3>
+<ul>
+  <li><strong>How:</strong> force an arbitrary order (biggest timestamp wins) and discard the rest. It's the only method in Cassandra and optional in Riak. <span class="pg">p. 180</span></li>
+  <li><strong>Cost:</strong> it converges, but writes that were all reported successful are <em>silently dropped</em>. It can even drop non-concurrent writes because of clock skew (see Ch. 8). <span class="pg">p. 180</span></li>
+  <li><strong>Safe use:</strong> write each key once and treat it as immutable, for example a UUID key per write in Cassandra. LWW is acceptable for things like caches. <span class="pg">p. 180</span></li>
+</ul>
+
+<h3>Happens-before and concurrency</h3>
+<ul>
+  <li><strong>Happens-before:</strong> A happens before B if B knows about, depends on, or builds on A. In Fig. 5-9, the increment depends on the insert, so they are <em>not</em> concurrent. <span class="pg">p. 180</span></li>
+  <li><strong>Concurrent:</strong> neither operation knows about the other. Physical time doesn't matter. Two operations far apart in time can be concurrent if the network stopped one learning of the other. <span class="pg">pp. 180–181</span></li>
+  <li><strong>Three possibilities:</strong> A→B, B→A, or concurrent. If one happened first, the later one overwrites. If they're concurrent, resolve the conflict. <span class="pg">p. 181</span></li>
+</ul>
+
+<h3>Tracking it with version numbers (single replica)</h3>
+<figure>
+  <!-- canvas 800x220. empty x10 y90 w80 h44 (cy112). Row1 (client1) y40 h44 cy62: v1 x130 w110, v3 x310 w150, v5 x540 w240.
+       Row2 (client2) y140 h44 cy162: v2 x130 w110, v4 x380 w190.
+       empty->v1: M90 112 H110 V62 H128; empty->v2: M110 112 V162 H128.
+       v1->v3: M240 62 H308; v3->v5: M460 62 H538; v2->v4: M240 162 H378.
+       v1->v4: M200 84 V112 H430 V138; v2->v5: M220 140 V124 H620 V86. -->
+  <svg viewBox="0 0 800 210" role="img" aria-label="Causal dependency graph of the shopping cart">
+    <defs><marker id="ah8" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>
+    <rect class="box" x="10" y="90" width="80" height="44" rx="8"/><text class="lbl" x="50" y="117">empty</text>
+    <rect class="box b" x="130" y="40" width="110" height="44" rx="8"/><text class="lbl" x="185" y="60">[milk]</text><text class="sub" x="185" y="77">v1</text>
+    <rect class="box b" x="310" y="40" width="150" height="44" rx="8"/><text class="lbl" x="385" y="60">[milk, flour]</text><text class="sub" x="385" y="77">v3</text>
+    <rect class="box b" x="540" y="40" width="240" height="44" rx="8"/><text class="lbl" x="660" y="60">[milk, flour, eggs, bacon]</text><text class="sub" x="660" y="77">v5</text>
+    <rect class="box g" x="130" y="140" width="110" height="44" rx="8"/><text class="lbl" x="185" y="160">[eggs]</text><text class="sub" x="185" y="177">v2</text>
+    <rect class="box g" x="380" y="140" width="190" height="44" rx="8"/><text class="lbl" x="475" y="160">[eggs, milk, ham]</text><text class="sub" x="475" y="177">v4</text>
+    <path class="w" d="M90 112 H110 V62 H128" marker-end="url(#ah8)"/>
+    <path class="w" d="M110 112 V162 H128" marker-end="url(#ah8)"/>
+    <path class="w b" d="M240 62 H308" marker-end="url(#ah8)"/><text class="sub b" x="274" y="32">+flour</text>
+    <path class="w b" d="M460 62 H538" marker-end="url(#ah8)"/><text class="sub b" x="499" y="32">+bacon</text>
+    <path class="w g" d="M240 162 H378" marker-end="url(#ah8)"/><text class="sub g" x="310" y="154">+ham</text>
+    <path class="w" d="M200 84 V108 H430 V138" marker-end="url(#ah8)"/>
+    <path class="w" d="M220 140 V124 H620 V86" marker-end="url(#ah8)"/>
+    <text class="sub" x="720" y="135">siblings at the end:</text>
+    <text class="sub" x="720" y="152">v4 and v5</text>
+  </svg>
+  <figcaption>Figure 9: Blue boxes are client 1's writes and green boxes are client 2's. Each write merges what its client last read, so old versions are overwritten and nothing is lost. v4 and v5 stay as concurrent siblings (after book Figs. 5-13 and 5-14).</figcaption>
+</figure>
+<ol>
+  <li><strong>Server versions per key:</strong> it increments on every write and stores the version with the value. <span class="pg">p. 184</span></li>
+  <li><strong>Read returns all unoverwritten values + latest version:</strong> a client must read before it writes. <span class="pg">p. 184</span></li>
+  <li><strong>Write sends the prior version + a merge of all values read.</strong> <span class="pg">p. 184</span></li>
+  <li><strong>Server overwrites values with version ≤ the sent version</strong> and keeps higher ones, because those are concurrent. <span class="pg">p. 184</span></li>
+</ol>
+<p class="flow">read (values + version) → merge siblings locally → write (merged value + that version) → server drops ≤ version, keeps &gt; version</p>
+<ul>
+  <li><strong>No version sent:</strong> the write is concurrent with everything and overwrites nothing. <span class="pg">p. 184</span></li>
+  <li><strong>The server doesn't interpret the value:</strong> it can be any data structure. <span class="pg">p. 183</span></li>
+  <li><strong>Siblings:</strong> Riak's name for concurrently written values that the client must merge. For a cart, take the union. <span class="pg">p. 184</span></li>
+</ul>
+<div class="trap"><strong>The resurrected-item trap:</strong> a union merge brings back items that were removed in only one sibling. Leave a <em>tombstone</em>, a deletion marker with a version, instead of deleting the item. CRDTs (Riak data types) do this merging automatically, including deletions. <span class="pg">pp. 184–185</span></div>
+
+<h3>Version vectors (multiple replicas)</h3>
+<ul>
+  <li><strong>One number isn't enough:</strong> you need a version per <em>replica</em> per key. Each replica increments its own counter and tracks the counters it has seen from the others. <span class="pg">p. 185</span></li>
+  <li><strong>Version vector:</strong> the set of all replicas' version numbers. Riak 2.0 uses <em>dotted version vectors</em>. <span class="pg">p. 185</span></li>
+  <li><strong>Round trip:</strong> the vector is sent to the client on read and must come back on write. That lets the DB tell overwrites from concurrent writes. You can read from one replica and write to another, and siblings may appear but nothing is lost. <span class="pg">p. 185</span></li>
+  <li><strong>Version vector vs vector clock:</strong> they're subtly different. One way to see it: version vectors are for client-server systems and vector clocks for peer-to-peer. <span class="pg">p. 185</span></li>
+</ul>
+
+<h3>The three approaches side by side</h3>
+<div class="tbl"><table>
+  <tr><th></th><th>Single-leader</th><th>Multi-leader</th><th>Leaderless</th></tr>
+  <tr><td>Who accepts writes</td><td>One leader</td><td>Any of several leaders</td><td>Several replicas per write (quorum)</td></tr>
+  <tr><td>Conflicts</td><td>None</td><td>Yes, needs resolution</td><td>Yes, needs version vectors + merge</td></tr>
+  <tr><td>Leader failure</td><td>Failover (risky)</td><td>Other leaders continue</td><td>No failover needed</td></tr>
+  <tr><td>Strengths</td><td>Simple to reason about</td><td>Multi-DC, offline clients, collaboration</td><td>High availability, low latency, tolerates slow nodes</td></tr>
+  <tr><td>Weakness</td><td>Writes blocked if leader unreachable</td><td>Weak consistency, tricky to configure</td><td>Weak consistency; quorums aren't guarantees</td></tr>
+  <tr><td>Examples</td><td>PostgreSQL, MySQL, MongoDB, Kafka</td><td>BDR, Tungsten, GoldenGate, CouchDB</td><td>Dynamo, Riak, Cassandra, Voldemort</td></tr>
+</table></div>
+<p class="note">Synthesized from the summary <span class="pg">pp. 186–187</span> and the sections above.</p>
+
+<!-- ============================================================ -->
+<h2 id="s9">9. Key terminology</h2>
+<dl class="terms">
+  <dt>Replica <span class="pg">p. 146</span></dt><dd>A node that stores a copy of the database.</dd>
+  <dt>Leader / follower <span class="pg">p. 146</span></dt><dd>The leader takes all writes. Followers apply its replication log in the same order.</dd>
+  <dt>Synchronous / asynchronous replication <span class="pg">pp. 147–148</span></dt><dd>Whether the leader waits for a follower's confirmation before reporting success.</dd>
+  <dt>Semi-synchronous <span class="pg">p. 148</span></dt><dd>One sync follower and the rest async, so data is on at least 2 nodes.</dd>
+  <dt>Catch-up recovery <span class="pg">p. 150</span></dt><dd>A restarted follower requests every change after its last processed log entry.</dd>
+  <dt>Failover <span class="pg">p. 150</span></dt><dd>Promoting a follower to leader after the leader fails.</dd>
+  <dt>Split brain / STONITH <span class="pg">p. 151</span></dt><dd>Two nodes believe they're leader. Fencing shuts one down.</dd>
+  <dt>Statement / WAL / logical / trigger-based replication <span class="pg">pp. 152–155</span></dt><dd>The four ways to build the replication log (see table §4).</dd>
+  <dt>Change data capture <span class="pg">p. 154</span></dt><dd>Streaming a logical log to external systems such as warehouses, caches and indexes.</dd>
+  <dt>Replication lag / eventual consistency <span class="pg">p. 155</span></dt><dd>Followers trail the leader by an unbounded amount but converge once writes stop.</dd>
+  <dt>Read-after-write (read-your-writes) <span class="pg">p. 156</span></dt><dd>A user always sees their own writes.</dd>
+  <dt>Monotonic reads <span class="pg">p. 158</span></dt><dd>A user never sees older data after newer data.</dd>
+  <dt>Consistent prefix reads <span class="pg">p. 160</span></dt><dd>Writes are seen in the order they happened.</dd>
+  <dt>Multi-leader (master-master, active/active) <span class="pg">p. 161</span></dt><dd>Several nodes accept writes, and each also follows the others.</dd>
+  <dt>Conflict avoidance / convergence <span class="pg">pp. 165–166</span></dt><dd>Route a record's writes to one leader. Make all replicas reach the same final value.</dd>
+  <dt>CRDT / operational transformation <span class="pg">p. 167</span></dt><dd>Data structures and algorithms that merge concurrent edits automatically.</dd>
+  <dt>Replication topology <span class="pg">p. 168</span></dt><dd>Circular, star (tree) or all-to-all paths between leaders.</dd>
+  <dt>Leaderless / Dynamo-style <span class="pg">p. 171</span></dt><dd>Any replica accepts writes, and clients talk to many replicas.</dd>
+  <dt>Read repair / anti-entropy <span class="pg">pp. 172–173</span></dt><dd>Fix stale replicas during reads, or with a background diff-and-copy process.</dd>
+  <dt>Quorum (n, w, r) <span class="pg">p. 173</span></dt><dd>Wait for w write acks and r read replies out of n. w + r &gt; n means the sets overlap.</dd>
+  <dt>Sloppy quorum / hinted handoff <span class="pg">p. 177</span></dt><dd>Accept writes on non-home nodes, then hand them back home later.</dd>
+  <dt>Last write wins (LWW) <span class="pg">p. 180</span></dt><dd>Keep the highest-timestamp write and silently discard concurrent ones.</dd>
+  <dt>Happens-before / concurrent <span class="pg">p. 180</span></dt><dd>B knows about A, versus neither knowing about the other.</dd>
+  <dt>Siblings / tombstone <span class="pg">pp. 184–185</span></dt><dd>Concurrent values awaiting a merge, and a deletion marker kept so merges don't resurrect items.</dd>
+  <dt>Version vector (dotted) <span class="pg">p. 185</span></dt><dd>A version number per replica per key, used to tell overwrites from concurrent writes.</dd>
+</dl>
+
+<!-- ============================================================ -->
+<h2 id="s10">10. Self-check</h2>
+<details><summary>Why is it impractical to make every follower synchronous?</summary>Any single slow or dead follower would block all writes. In practice you use semi-sync: one sync follower and the rest async. <span class="pg">p. 148</span></details>
+<details><summary>Can a write confirmed to the client be lost? When?</summary>Yes. With async replication, if the leader fails before the write reaches a follower and that follower is promoted, the old leader's unreplicated writes are usually discarded. <span class="pg">pp. 149, 151</span></details>
+<details><summary>Why is a logical (row-based) log usually better than WAL shipping?</summary>It is decoupled from the storage engine, so leader and followers can run different versions (zero-downtime upgrades), and outside systems can parse it (CDC). <span class="pg">pp. 153–154</span></details>
+<details><summary>A user refreshes and a comment appears, then disappears. Which guarantee is missing, and how do you fix it?</summary>Monotonic reads. Route each user's reads to the same replica, for example by hashing the user ID. <span class="pg">p. 158</span></details>
+<details><summary>Name two ways to get read-after-write consistency.</summary>Read user-editable data (or anything for 1 minute after a write) from the leader, or have the client send its last-write log position and serve it only from a replica that has caught up to that position. <span class="pg">pp. 156–157</span></details>
+<details><summary>What's the most recommended way to handle multi-leader conflicts?</summary>Avoid them: route all writes for a record through the same leader (a home datacenter). <span class="pg">p. 165</span></details>
+<details><summary>n = 5, w = 3, r = 3. How many failed nodes can you tolerate, and why do reads see the latest value?</summary>Two. Since 3 + 3 &gt; 5, the read set and the write set must share at least one node. <span class="pg">p. 174</span></details>
+<details><summary>Why doesn't a sloppy quorum guarantee fresh reads even if w + r &gt; n?</summary>The writes may sit on nodes outside the key's n home nodes until hinted handoff completes, so the read set might not overlap them. <span class="pg">p. 177</span></details>
+<details><summary>When is LWW safe?</summary>When each key is written once and is immutable afterwards (for example UUID keys), or when losing writes is acceptable (caching). <span class="pg">p. 180</span></details>
+<details><summary>How does the server decide what to overwrite in the version-number algorithm?</summary>A write carries the version from its prior read. The server overwrites values with versions up to that number and keeps higher versions as concurrent siblings. <span class="pg">p. 184</span></details>
+<details><summary>Why do cart merges need tombstones?</summary>A union of siblings would bring back an item that was removed in only one sibling. A versioned deletion marker preserves the removal. <span class="pg">pp. 184–185</span></details>
+
+</main>
+</body>
+</html>
