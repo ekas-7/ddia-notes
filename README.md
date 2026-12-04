@@ -18,6 +18,7 @@ Live site: https://ekas-7.github.io/ddia-notes/
 - [08 — The Trouble with Distributed Systems](chapter-08-distributed-trouble.html)
 - [09 — Consistency and Consensus](chapter-09-consistency-consensus.html)
 - [10 — Batch Processing](chapter-10-batch-processing.html)
+- [11 — Stream Processing](chapter-11-stream-processing.html)
 - [Quizzes](quizzes.html): 40+ questions per chapter, plus a mixed review
 
 ## Quizzes
